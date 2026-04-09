@@ -62,12 +62,6 @@ This project demonstrates real-world implementation of **authentication, payment
 
 ## ⚙️ Installation & Setup
 
-### 1️⃣ Clone Repository
-
-```bash
-git clone https://github.com/pratik-takale/my-mern-project.git
-```
-
 ### 2️⃣ Install Dependencies
 
 Frontend:
