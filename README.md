@@ -140,7 +140,7 @@ RAZORPAY_SECRET=your_secret
 
 ##  Author
 
-**Pratik Takale**
+**Pranshul Threja**
 
 * Data Scientist
 * MERN Stack Developer
@@ -150,7 +150,7 @@ RAZORPAY_SECRET=your_secret
 
 ## ⭐ Future Enhancements
 
-* Product Recommendation System (AI-based 🔥)
+* Ai Based Product Recommendation System 
 * Order Tracking System
 * Email Notifications
 * Reviews & Ratings System
