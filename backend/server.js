@@ -18,7 +18,7 @@ const shopReviewRouter = require("./routes/shop/review-routes");
 const commonFeatureRouter = require("./routes/common/feature-routes");
 const recommendationRoutes = require("./routes/shop/recommendation-routes");
 // Use proper MongoDB connection string
-const MONGO_URL = process.env.MONGO_URL ;
+const MONGO_URL = process.env.MONGO_URL || process.env.MONGO_URI;
 
 mongoose
   .connect(MONGO_URL)
@@ -30,8 +30,22 @@ const PORT = process.env.PORT || 5000;
 
 app.use(
   cors({
-    origin: "http://localhost:5173",
-    methods: ["GET", "POST", "DELETE", "PUT"],
+    origin: (origin, callback) => {
+      const allowedOrigins = (
+        process.env.CLIENT_URLS ||
+        process.env.CLIENT_URL ||
+        "http://localhost:5173"
+      )
+        .split(",")
+        .map((value) => value.trim());
+
+      if (!origin || allowedOrigins.includes(origin)) {
+        return callback(null, true);
+      }
+
+      return callback(new Error("Origin is not allowed by CORS"));
+    },
+    methods: ["GET", "POST", "DELETE", "PUT", "OPTIONS"],
     allowedHeaders: [
       "Content-Type",
       "Authorization",
