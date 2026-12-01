@@ -5,9 +5,17 @@ const crypto = require("crypto");
 exports.createOrder = async (req, res) => {
   try {
     const { amount } = req.body;
+    const numericAmount = Number(amount);
+
+    if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid amount",
+      });
+    }
 
     const options = {
-      amount: amount * 100, // INR paise
+      amount: Math.round(numericAmount * 100),
       currency: "INR",
       receipt: "order_" + Date.now(),
     };
@@ -28,16 +36,27 @@ exports.verifyPayment = (req, res) => {
     razorpay_signature,
   } = req.body;
 
-  const sign = razorpay_order_id + "|" + razorpay_payment_id;
+  if (
+    !process.env.RAZORPAY_KEY_SECRET ||
+    !razorpay_order_id ||
+    !razorpay_payment_id ||
+    !/^[a-f\d]{64}$/i.test(razorpay_signature || "")
+  ) {
+    return res.status(400).json({ success: false });
+  }
 
   const expectedSign = crypto
     .createHmac("sha256", process.env.RAZORPAY_KEY_SECRET)
-    .update(sign)
-    .digest("hex");
+    .update(`${razorpay_order_id}|${razorpay_payment_id}`)
+    .digest();
+  const suppliedSign = Buffer.from(razorpay_signature, "hex");
 
-  if (expectedSign === razorpay_signature) {
-    res.json({ success: true });
-  } else {
-    res.status(400).json({ success: false });
+  if (
+    expectedSign.length !== suppliedSign.length ||
+    !crypto.timingSafeEqual(expectedSign, suppliedSign)
+  ) {
+    return res.status(400).json({ success: false });
   }
+
+  return res.json({ success: true });
 };
