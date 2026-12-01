@@ -60,52 +60,46 @@ This project demonstrates real-world implementation of **authentication, payment
 
 
 
-## ⚙️ Installation & Setup
+## Installation & Setup
 
-### 2️⃣ Install Dependencies
-
-Frontend:
+Install dependencies in the application folders:
 
 ```bash
-cd client
-npm install
+cd backend && npm install
+cd ../frontend && npm install
 ```
 
-Backend:
-
-```bash
-cd server
-npm install
-```
-
----
-
-### 3️⃣ Run Application
-
-Backend:
-
-```bash
-npm start
-```
-
-Frontend:
-
-```bash
-npm run dev 
-```
-
----
-
-## 🔐 Environment Variables
-
-Create a `.env` file in the server folder:
+Create `backend/.env` with:
 
 ```env
-MONGO_URI=your_mongodb_connection_string
-JWT_SECRET=your_secret_key
-RAZORPAY_KEY_ID=your_key
-RAZORPAY_SECRET=your_secret
+MONGO_URL=your_mongodb_connection_string
+CLIENT_SECRET_KEY=a_long_random_jwt_secret
+RAZORPAY_KEY_ID=your_razorpay_key_id
+RAZORPAY_KEY_SECRET=your_razorpay_key_secret
+CLIENT_URL=http://localhost:5173
 ```
+
+For production, set `CLIENT_URL` to the deployed frontend origin and serve the
+frontend and API over HTTPS. `CLIENT_URLS` may be used for a comma-separated
+list of allowed frontend origins. Do not commit the backend `.env` file.
+
+Optionally set `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and
+`CLOUDINARY_API_SECRET` for image uploads. Set `PORT` if the backend should use
+a port other than 5000.
+
+The frontend defaults to the local API at `http://localhost:5000`. To use a
+deployed backend, set `VITE_API_BASE_URL` to its origin when building the
+frontend. Set `VITE_RAZORPAY_KEY_ID` in the frontend environment to the
+matching public Razorpay key ID.
+
+Run the backend and frontend in separate terminals:
+
+```bash
+cd backend && npm run dev
+cd frontend && npm run dev
+```
+
+Administrative API access requires a user whose database role is `admin`.
 
 ---
 
