@@ -1,15 +1,27 @@
-const Order = require("../../models/Order");
 const ProductReview = require("../../models/Review");
 const Product = require("../../models/Product");
 
 const addProductReview = async (req, res) => {
   try {
-    const { productId, reviewMessage, reviewValue } = req.body;
+    const { reviewMessage, reviewValue } = req.body;
+    const { productId } = req.params;
+
+    if (!reviewMessage || !Number.isInteger(reviewValue) || reviewValue < 1 || reviewValue > 5) {
+      return res.status(400).json({
+        success: false,
+        message: "Review text and a rating from 1 to 5 are required",
+      });
+    }
+
+    const product = await Product.findById(productId);
+    if (!product) {
+      return res.status(404).json({ success: false, message: "Product not found" });
+    }
 
     const review = new ProductReview({
       productId,
-      userId: "testUser", // TEMP FIX
-      userName: "Test User",
+      userId: req.user.id,
+      userName: req.user.userName,
       reviewMessage,
       reviewValue,
     });
