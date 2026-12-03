@@ -9,6 +9,10 @@ const {
 } = require("../../controllers/admin/products-controller");
 
 const router = express.Router();
+const authMiddleware = require("../../middleware/auth");
+const { requireAdmin } = authMiddleware;
+
+router.use(authMiddleware, requireAdmin);
 
 // ✅ IMAGE UPLOAD ONLY
 router.post(
