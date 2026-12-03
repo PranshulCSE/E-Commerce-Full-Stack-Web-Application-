@@ -6,8 +6,10 @@ const {
 } = require("../../controllers/common/feature-controller");
 
 const router = express.Router();
+const authMiddleware = require("../../middleware/auth");
+const { requireAdmin } = authMiddleware;
 
-router.post("/add", addFeatureImage);
+router.post("/add", authMiddleware, requireAdmin, addFeatureImage);
 router.get("/get", getFeatureImages);
 
 module.exports = router;
