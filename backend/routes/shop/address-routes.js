@@ -8,10 +8,12 @@ const {
 } = require("../../controllers/shop/address-controller");
 
 const router = express.Router();
+const authMiddleware = require("../../middleware/auth");
 
+router.use(authMiddleware);
 router.post("/add", addAddress);
-router.get("/get/:userId", fetchAllAddress);
-router.delete("/delete/:userId/:addressId", deleteAddress);
-router.put("/update/:userId/:addressId", editAddress);
+router.get("/get", fetchAllAddress);
+router.delete("/delete/:addressId", deleteAddress);
+router.put("/update/:addressId", editAddress);
 
 module.exports = router;
