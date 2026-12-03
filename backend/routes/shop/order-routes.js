@@ -8,11 +8,13 @@ const {
 } = require("../../controllers/shop/order-controller");
 
 const router = express.Router();
+const authMiddleware = require("../../middleware/auth");
+const { requireAdmin } = authMiddleware;
 
-router.post("/create", createOrder);
-router.post("/capture", capturePayment);
-router.get("/list/:userId", getAllOrdersByUser);
-router.get("/details/:id", getOrderDetails);
-router.get("/dashboard", getAdminDashboard);
+router.post("/create", authMiddleware, createOrder);
+router.post("/capture", authMiddleware, capturePayment);
+router.get("/list", authMiddleware, getAllOrdersByUser);
+router.get("/details/:id", authMiddleware, getOrderDetails);
+router.get("/dashboard", authMiddleware, requireAdmin, getAdminDashboard);
 
 module.exports = router;
