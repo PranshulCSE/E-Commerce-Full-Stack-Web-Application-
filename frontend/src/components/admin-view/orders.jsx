@@ -61,7 +61,9 @@ function AdminOrdersView() {
               ? [...orderList].reverse().map((orderItem) => (
                   <TableRow key={orderItem._id}>
                     <TableCell>{orderItem?._id}</TableCell>
-                    <TableCell>{orderItem?.orderDate.split("T")[0]}</TableCell>
+                    <TableCell>
+                      {new Date(orderItem?.createdAt).toLocaleDateString()}
+                    </TableCell>
                     <TableCell>
                       <Badge
                         className={`py-1 px-3 ${
