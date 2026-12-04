@@ -80,7 +80,11 @@ function AdminOrderDetailsView({ orderDetails }) {
 
           <div className="flex mt-2 items-center justify-between">
             <p className="font-medium">Order Date</p>
-            <Label>{orderDetails?.orderDate?.split("T")[0]}</Label>
+            <Label>
+              {orderDetails?.createdAt
+                ? new Date(orderDetails.createdAt).toLocaleDateString()
+                : ""}
+            </Label>
           </div>
 
           <div className="flex mt-2 items-center justify-between">
