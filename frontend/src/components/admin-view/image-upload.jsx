@@ -1,9 +1,9 @@
 import { UploadCloudIcon, XIcon } from "lucide-react";
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { Button } from "../ui/button";
-import axios from "axios";
+import api from "@/lib/api";
 import { Skeleton } from "../ui/skeleton";
 
 function ProductImageUpload({
@@ -47,7 +47,7 @@ function ProductImageUpload({
   }
 
   // ✅ UPLOAD MULTIPLE IMAGES (SINGLE REQUEST)
-  async function uploadImageToCloudinary() {
+  const uploadImageToCloudinary = useCallback(async () => {
     if (!imageFile || imageFile.length === 0) return;
 
     setImageLoadingState(true);
@@ -60,8 +60,8 @@ function ProductImageUpload({
         data.append("my_file", file);
       });
 
-      const response = await axios.post(
-        "http://localhost:5000/api/admin/products/upload-image",
+      const response = await api.post(
+        "/api/admin/products/upload-image",
         data
       );
 
@@ -74,14 +74,14 @@ function ProductImageUpload({
     } finally {
       setImageLoadingState(false);
     }
-  }
+  }, [imageFile, setImageLoadingState, setUploadedImageUrl]);
 
   // ✅ AUTO UPLOAD
   useEffect(() => {
     if (imageFile && imageFile.length > 0) {
       uploadImageToCloudinary();
     }
-  }, [imageFile]);
+  }, [imageFile, uploadImageToCloudinary]);
 
   return (
     <div className="w-full mt-4 max-w-md mx-auto">
