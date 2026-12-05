@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useMemo, useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { Card, CardContent, CardFooter } from "../ui/card";
 import { Button } from "../ui/button";
@@ -11,10 +11,13 @@ function ShoppingProductTile({ product, handleAddtoCart }) {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [hovered, setHovered] = useState(false);
 
-  const images =
-    product?.images && product.images.length > 0
-      ? product.images
-      : ["https://via.placeholder.com/300"];
+  const images = useMemo(
+    () =>
+      product?.images?.length
+        ? product.images
+        : ["https://via.placeholder.com/300"],
+    [product?.images]
+  );
 
   // 🔥 Auto slider on hover
   useEffect(() => {
