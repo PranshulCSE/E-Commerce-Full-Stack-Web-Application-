@@ -22,7 +22,6 @@ import { Badge } from "../ui/badge";
 function ShoppingOrders() {
   const [openDetailsDialog, setOpenDetailsDialog] = useState(false);
   const dispatch = useDispatch();
-  const { user } = useSelector((state) => state.auth);
   const { orderList, orderDetails } = useSelector((state) => state.shopOrder);
 
   function handleFetchOrderDetails(getId) {
@@ -30,7 +29,7 @@ function ShoppingOrders() {
   }
 
   useEffect(() => {
-    dispatch(getAllOrdersByUserId(user?.id));
+    dispatch(getAllOrdersByUserId());
   }, [dispatch]);
 
   useEffect(() => {
@@ -62,7 +61,9 @@ function ShoppingOrders() {
               ? [...orderList].reverse().map((orderItem) => (
                   <TableRow key={orderItem._id}>
                     <TableCell>{orderItem?._id}</TableCell>
-                    <TableCell>{orderItem?.orderDate.split("T")[0]}</TableCell>
+                    <TableCell>
+                      {new Date(orderItem?.createdAt).toLocaleDateString()}
+                    </TableCell>
                     <TableCell>
                       <Badge
                         className={`py-1 px-3 ${
