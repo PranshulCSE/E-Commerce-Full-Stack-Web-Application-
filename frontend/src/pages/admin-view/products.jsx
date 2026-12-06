@@ -53,7 +53,7 @@ function AdminProducts() {
     if (currentEditedId !== null && formData?.images) {
       setUploadedImageUrl(formData.images);
     }
-  }, [currentEditedId]);
+  }, [currentEditedId, formData.images]);
 
   // ✅ SUBMIT
   async function onSubmit(event) {
