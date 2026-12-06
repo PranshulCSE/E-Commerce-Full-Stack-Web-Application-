@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { addFeatureImage, getFeatureImages } from "@/store/common-slice";
 import { useEffect, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
+import api from "@/lib/api";
 
 import {
   LineChart,
@@ -30,8 +31,13 @@ function AdminDashboard() {
 
   // 🔥 Fetch dashboard data
   useEffect(() => {
-    fetch("http://localhost:5000/api/shop/order/dashboard")
-      .then((res) => res.json())
+    api.get("/api/shop/order/dashboard")
+      .then(({ data: res }) => {
+        if (!res.success) {
+          throw new Error("Failed to load dashboard data");
+        }
+        return res;
+      })
       .then((res) => {
         if (res.success) {
           setStats({
@@ -46,7 +52,8 @@ function AdminDashboard() {
 
           setChartData(formattedData);
         }
-      });
+      })
+      .catch((error) => console.error("Dashboard request failed:", error));
   }, []);
 
   function handleUploadFeatureImage() {
