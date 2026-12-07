@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useMemo, useState, useEffect } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { useNavigate } from "react-router-dom";
 import { useToast } from "@/components/ui/use-toast";
@@ -46,13 +46,13 @@ function ShoppingHome() {
   const navigate = useNavigate();
   const { toast } = useToast();
 
-  const featureImageList = apiFeatureImages?.length
-    ? apiFeatureImages
-    : [
-        { image: bannerOne },
-        { image: bannerTwo },
-        { image: bannerThree },
-      ];
+  const featureImageList = useMemo(
+    () =>
+      apiFeatureImages?.length
+        ? apiFeatureImages
+        : [{ image: bannerOne }, { image: bannerTwo }, { image: bannerThree }],
+    [apiFeatureImages]
+  );
 
   // ✅ Load products + banners
   useEffect(() => {
@@ -70,10 +70,10 @@ function ShoppingHome() {
 
   // ✅ Recommendations
 useEffect(() => {
-  if (user?._id) {
-    dispatch(fetchRecommendations(user._id));
+  if (user?.id) {
+    dispatch(fetchRecommendations());
   }
-}, [dispatch, user]);
+}, [dispatch, user?.id]);
   const handleGetProductDetails = (productId) => {
     navigate(`/shop/product/${productId}`);
   };

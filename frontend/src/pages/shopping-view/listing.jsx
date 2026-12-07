@@ -122,7 +122,7 @@ function ShoppingListing() {
 
     setFilters(finalFilters);
     setSort("price-lowtohigh");
-  }, [categoryParam, brandParam]);
+  }, [categoryParam, brandParam, setSearchParams]);
 
   // ✅ UPDATE URL WHEN FILTER CHANGE
   useEffect(() => {
@@ -130,7 +130,7 @@ function ShoppingListing() {
       const query = createSearchParamsHelper(filters);
       setSearchParams(new URLSearchParams(query));
     }
-  }, [filters]);
+  }, [filters, setSearchParams]);
 
   // ✅ FETCH PRODUCTS
   useEffect(() => {
@@ -142,7 +142,7 @@ function ShoppingListing() {
         })
       );
     }
-  }, [sort, filters]);
+  }, [dispatch, sort, filters]);
 
   return (
     <div className="grid grid-cols-1 md:grid-cols-[220px_1fr] gap-6 p-4 md:p-6">
