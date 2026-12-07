@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { useState } from "react";
 import { createNewOrder } from "@/store/shop/order-slice";
 import { useToast } from "@/components/ui/use-toast";
+import api from "@/lib/api";
 
 function ShoppingCheckout() {
   const { cartItems } = useSelector((state) => state.shopCart);
@@ -51,20 +52,7 @@ function ShoppingCheckout() {
         return;
       }
 
-      const orderData = {
-  userId: user?.id,
-  cartId: cartItems?._id,
-  cartItems: cartItems.items.map((item) => ({
-    productId: item.productId,
-    title: item.title,
-    image: Array.isArray(item.image) ? item.image[0] : item.image,
-    price: item.salePrice > 0 ? item.salePrice : item.price,
-    quantity: item.quantity,
-  })),
-  addressInfo: currentSelectedAddress || {}, // 🔥 safety
-  paymentMethod: "razorpay",
-  totalAmount: Number(totalCartAmount), // 🔥 ensure number
-};
+      const orderData = { addressId: currentSelectedAddress._id };
 
       const res = await dispatch(createNewOrder(orderData)).unwrap();
 
@@ -81,16 +69,14 @@ function ShoppingCheckout() {
             console.log("Payment Success", response);
 
             // ✅ VERIFY PAYMENT (IMPORTANT)
-            await fetch("http://localhost:5000/api/shop/order/capture", {
-              method: "POST",
-              headers: {
-                "Content-Type": "application/json",
-              },
-              body: JSON.stringify({
+            const verification = await api.post("/api/shop/order/capture", {
                 ...response,
                 orderId: res.orderId,
-              }),
             });
+
+            if (!verification.data?.success) {
+              throw new Error("Payment verification failed");
+            }
 
             toast({ title: "Payment Successful 🎉" });
 
@@ -120,8 +106,6 @@ function ShoppingCheckout() {
       paymentObject.open();
 
     } catch (err) {
-      console.error("Payment Error:", err);
-
       toast({
         title: err?.message || "Payment failed",
         variant: "destructive",
