@@ -20,11 +20,6 @@ const recommendationRoutes = require("./routes/shop/recommendation-routes");
 // Use proper MongoDB connection string
 const MONGO_URL = process.env.MONGO_URL || process.env.MONGO_URI;
 
-mongoose
-  .connect(MONGO_URL)
-  .then(() => console.log("MongoDB connected"))
-  .catch((error) => console.log("MongoDB connection error:", error));
-
 const app = express();
 const PORT = process.env.PORT || 5000;
 
@@ -43,9 +38,11 @@ app.use(
         return callback(null, true);
       }
 
-      return callback(new Error("Origin is not allowed by CORS"));
+      const corsError = new Error("Origin is not allowed by CORS");
+      corsError.status = 403;
+      return callback(corsError);
     },
-    methods: ["GET", "POST", "DELETE", "PUT", "OPTIONS"],
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allowedHeaders: [
       "Content-Type",
       "Authorization",
@@ -75,7 +72,46 @@ app.use("/api/shop/review", shopReviewRouter);
 
 app.use("/api/common/feature", commonFeatureRouter);
 app.use("/api/payment", require("./routes/payment-routes"));
-app.use("/api", recommendationRoutes);
+app.use("/api/recommendations", recommendationRoutes);
 
+app.use((err, req, res, next) => {
+  if (res.headersSent) {
+    return next(err);
+  }
 
-app.listen(PORT, () => console.log(`Server is now running on port ${PORT}`));
+  if (err?.type === "entity.parse.failed") {
+    return res.status(400).json({
+      success: false,
+      message: "Invalid JSON payload",
+    });
+  }
+
+  if (err?.name === "MulterError") {
+    return res.status(400).json({
+      success: false,
+      message: err.message || "File upload error",
+    });
+  }
+
+  const statusCode = err?.status || err?.statusCode || 500;
+  return res.status(statusCode).json({
+    success: false,
+    message: err?.message || "Internal server error",
+  });
+});
+
+if (!MONGO_URL) {
+  console.error("MongoDB connection error: MONGO_URL or MONGO_URI is not set");
+  process.exit(1);
+}
+
+mongoose
+  .connect(MONGO_URL)
+  .then(() => {
+    console.log("MongoDB connected");
+    app.listen(PORT, () => console.log(`Server is now running on port ${PORT}`));
+  })
+  .catch((error) => {
+    console.error("MongoDB connection error:", error);
+    process.exit(1);
+  });
