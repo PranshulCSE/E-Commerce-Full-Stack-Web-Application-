@@ -1,10 +1,13 @@
 import { UploadCloudIcon, XIcon } from "lucide-react";
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useId, useRef } from "react";
 import { Button } from "../ui/button";
 import api from "@/lib/api";
 import { Skeleton } from "../ui/skeleton";
+import { useToast } from "../ui/use-toast";
+
+const MAX_UPLOAD_FILES = 5;
 
 function ProductImageUpload({
   imageFile,
@@ -16,46 +19,63 @@ function ProductImageUpload({
   isEditMode,
 }) {
   const inputRef = useRef(null);
+  const inputId = useId();
+  const { toast } = useToast();
 
-  // ✅ HANDLE FILE SELECT
-  function handleImageFileChange(event) {
-    const files = Array.from(event.target.files);
-    if (files.length > 0) {
-      setImageFile(files);
+  const normalizedUrls = Array.isArray(uploadedImageUrl)
+    ? uploadedImageUrl
+    : uploadedImageUrl
+      ? [uploadedImageUrl]
+      : [];
+
+  function handleSelectedFiles(fileList) {
+    if (isEditMode) return;
+    const files = Array.from(fileList || []).filter((file) =>
+      file.type?.startsWith("image/")
+    );
+    if (files.length === 0) {
+      toast({
+        title: "Please select valid image files",
+        variant: "destructive",
+      });
+      return;
     }
+    if (files.length > MAX_UPLOAD_FILES) {
+      toast({
+        title: `You can upload up to ${MAX_UPLOAD_FILES} images at once`,
+        variant: "destructive",
+      });
+    }
+    setImageFile(files.slice(0, MAX_UPLOAD_FILES));
   }
 
-  // ✅ DRAG
+  function handleImageFileChange(event) {
+    handleSelectedFiles(event.target.files);
+  }
+
   function handleDragOver(event) {
     event.preventDefault();
   }
 
-  // ✅ DROP
   function handleDrop(event) {
     event.preventDefault();
-    const files = Array.from(event.dataTransfer.files);
-    if (files.length > 0) {
-      setImageFile(files);
-    }
+    handleSelectedFiles(event.dataTransfer.files);
   }
 
-  // ✅ REMOVE IMAGE
   function handleRemoveImage() {
     setImageFile([]);
     setUploadedImageUrl([]);
     if (inputRef.current) inputRef.current.value = "";
   }
 
-  // ✅ UPLOAD MULTIPLE IMAGES (SINGLE REQUEST)
   const uploadImageToCloudinary = useCallback(async () => {
-    if (!imageFile || imageFile.length === 0) return;
+    if (!Array.isArray(imageFile) || imageFile.length === 0) return;
 
     setImageLoadingState(true);
 
     try {
       const data = new FormData();
 
-      // 👉 append all files in one request
       imageFile.forEach((file) => {
         data.append("my_file", file);
       });
@@ -65,20 +85,28 @@ function ProductImageUpload({
         data
       );
 
-      if (response?.data?.success) {
-        setUploadedImageUrl(response.data.images); // ✅ array
+      if (response?.data?.success && Array.isArray(response.data.images)) {
+        setUploadedImageUrl(response.data.images);
+      } else {
+        toast({
+          title: response?.data?.message || "Image upload failed",
+          variant: "destructive",
+        });
       }
-
     } catch (err) {
-      console.error("Cloudinary upload failed:", err);
+      toast({
+        title: err?.response?.data?.message || "Image upload failed",
+        variant: "destructive",
+      });
     } finally {
       setImageLoadingState(false);
+      setImageFile([]);
+      if (inputRef.current) inputRef.current.value = "";
     }
-  }, [imageFile, setImageLoadingState, setUploadedImageUrl]);
+  }, [imageFile, setImageFile, setImageLoadingState, setUploadedImageUrl, toast]);
 
-  // ✅ AUTO UPLOAD
   useEffect(() => {
-    if (imageFile && imageFile.length > 0) {
+    if (Array.isArray(imageFile) && imageFile.length > 0) {
       uploadImageToCloudinary();
     }
   }, [imageFile, uploadImageToCloudinary]);
@@ -97,8 +125,9 @@ function ProductImageUpload({
         }`}
       >
         <Input
-          id="image-upload"
+          id={inputId}
           type="file"
+          accept="image/*"
           multiple
           className="hidden"
           ref={inputRef}
@@ -106,19 +135,17 @@ function ProductImageUpload({
           disabled={isEditMode}
         />
 
-        {/* ✅ IMAGE PREVIEW */}
-        {uploadedImageUrl && uploadedImageUrl.length > 0 ? (
+        {normalizedUrls.length > 0 ? (
           <div className="grid grid-cols-3 gap-2">
-            {uploadedImageUrl.map((img, i) => (
+            {normalizedUrls.map((img, i) => (
               <img
-                key={i}
+                key={`${img}-${i}`}
                 src={img}
-                alt="uploaded"
+                alt={`Uploaded product ${i + 1}`}
                 className="w-full h-24 object-cover rounded"
               />
             ))}
 
-            {/* REMOVE BUTTON */}
             {!isEditMode && (
               <Button
                 type="button"
@@ -126,6 +153,7 @@ function ProductImageUpload({
                 size="icon"
                 className="absolute top-2 right-2 bg-black/60 text-white hover:bg-black"
                 onClick={handleRemoveImage}
+                aria-label="Remove uploaded images"
               >
                 <XIcon className="w-4 h-4" />
               </Button>
@@ -135,7 +163,7 @@ function ProductImageUpload({
           <Skeleton className="h-32 bg-gray-100" />
         ) : (
           <Label
-            htmlFor="image-upload"
+            htmlFor={inputId}
             className={`flex flex-col items-center justify-center h-32 cursor-pointer ${
               isEditMode ? "cursor-not-allowed" : ""
             }`}
