@@ -1,24 +1,36 @@
+const mongoose = require("mongoose");
 const Address = require("../../models/Address");
+const { toTrimmedString } = require("../../helpers/utils");
+
+function parseAddressPayload(body = {}) {
+  const address = toTrimmedString(body.address);
+  const city = toTrimmedString(body.city);
+  const pincode = toTrimmedString(body.pincode);
+  const phone = toTrimmedString(body.phone);
+  const notes = typeof body.notes === "string" ? body.notes.trim() : "";
+
+  if (!address || !city || !pincode || !phone) {
+    return null;
+  }
+
+  return { address, city, pincode, phone, notes };
+}
 
 const addAddress = async (req, res) => {
   try {
     const userId = req.user.id;
-    const { address, city, pincode, phone, notes } = req.body;
+    const payload = parseAddressPayload(req.body);
 
-    if (!address || !city || !pincode || !phone) {
+    if (!payload) {
       return res.status(400).json({
         success: false,
-        message: "Invalid data provided!",
+        message: "Address, city, pincode, and phone are required!",
       });
     }
 
     const newlyCreatedAddress = new Address({
       userId,
-      address,
-      city,
-      pincode,
-      notes,
-      phone,
+      ...payload,
     });
 
     await newlyCreatedAddress.save();
@@ -58,18 +70,19 @@ const editAddress = async (req, res) => {
   try {
     const userId = req.user.id;
     const { addressId } = req.params;
-    const {
-      address: addressValue,
-      city,
-      pincode,
-      phone,
-      notes,
-    } = req.body;
 
-    if (!addressId) {
+    if (!mongoose.Types.ObjectId.isValid(addressId)) {
       return res.status(400).json({
         success: false,
-        message: "User and address id is required!",
+        message: "Valid address id is required!",
+      });
+    }
+
+    const payload = parseAddressPayload(req.body);
+    if (!payload) {
+      return res.status(400).json({
+        success: false,
+        message: "Address, city, pincode, and phone are required!",
       });
     }
 
@@ -78,7 +91,7 @@ const editAddress = async (req, res) => {
         _id: addressId,
         userId,
       },
-      { address: addressValue, city, pincode, phone, notes },
+      payload,
       { new: true, runValidators: true }
     );
 
@@ -106,10 +119,10 @@ const deleteAddress = async (req, res) => {
   try {
     const userId = req.user.id;
     const { addressId } = req.params;
-    if (!addressId) {
+    if (!mongoose.Types.ObjectId.isValid(addressId)) {
       return res.status(400).json({
         success: false,
-        message: "User and address id is required!",
+        message: "Valid address id is required!",
       });
     }
 

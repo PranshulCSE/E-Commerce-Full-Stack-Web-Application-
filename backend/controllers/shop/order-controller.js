@@ -8,10 +8,14 @@ const razorpay = require("../../helpers/razorpay");
 
 const createOrder = async (req, res) => {
   try {
-    const { addressId } = req.body;
+    const { addressId } = req.body || {};
     const userId = req.user.id;
 
-    if (!process.env.RAZORPAY_KEY_ID || !process.env.RAZORPAY_KEY_SECRET) {
+    if (
+      !razorpay ||
+      !process.env.RAZORPAY_KEY_ID ||
+      !process.env.RAZORPAY_KEY_SECRET
+    ) {
       return res.status(500).json({
         success: false,
         message: "Razorpay keys are not configured",
@@ -203,6 +207,7 @@ const capturePayment = async (req, res) => {
       {
         $set: {
           paymentStatus: "paid",
+          orderStatus: "confirmed",
           razorpayPaymentId,
         },
       },
@@ -216,12 +221,34 @@ const capturePayment = async (req, res) => {
       });
     }
 
+    const decrementedItems = [];
     for (const item of paidOrder.cartItems) {
-      const product = await Product.findById(item.productId);
-      if (product) {
-        product.totalStock = Math.max(0, product.totalStock - item.quantity);
-        await product.save();
+      const updatedProduct = await Product.findOneAndUpdate(
+        { _id: item.productId, totalStock: { $gte: item.quantity } },
+        { $inc: { totalStock: -item.quantity } },
+        { new: true }
+      );
+      if (!updatedProduct) {
+        await Promise.all([
+          ...decrementedItems.map((dec) =>
+            Product.findByIdAndUpdate(dec.productId, {
+              $inc: { totalStock: dec.quantity },
+            })
+          ),
+          Order.findByIdAndUpdate(paidOrder._id, {
+            $set: {
+              paymentStatus: "pending",
+              orderStatus: "pending",
+              razorpayPaymentId: null,
+            },
+          }),
+        ]);
+        return res.status(409).json({
+          success: false,
+          message: `${item.title || "Item"} is out of stock`,
+        });
       }
+      decrementedItems.push(item);
     }
 
     if (paidOrder.cartId) {
@@ -244,7 +271,10 @@ const capturePayment = async (req, res) => {
 
 const getAllOrdersByUser = async (req, res) => {
   try {
-    const orders = await Order.find({ userId: req.user.id }).sort({
+    const orders = await Order.find({
+      userId: req.user.id,
+      paymentStatus: "paid",
+    }).sort({
       createdAt: -1,
     });
     return res.status(200).json({ success: true, data: orders });
@@ -289,22 +319,22 @@ const getOrderDetails = async (req, res) => {
 
 const getAdminDashboard = async (req, res) => {
   try {
-    const orders = await Order.find();
-    const paidOrders = orders.filter((order) => order.paymentStatus === "paid");
+    const paidOrders = await Order.find({ paymentStatus: "paid" });
     const totalRevenue = paidOrders.reduce(
-      (sum, order) => sum + order.totalAmount,
+      (sum, order) => sum + (order.totalAmount || 0),
       0
     );
     const salesData = {};
 
     for (const order of paidOrders) {
-      const date = order.createdAt.toISOString().split("T")[0];
-      salesData[date] = (salesData[date] || 0) + order.totalAmount;
+      if (!order.createdAt) continue;
+      const date = new Date(order.createdAt).toISOString().split("T")[0];
+      salesData[date] = (salesData[date] || 0) + (order.totalAmount || 0);
     }
 
     return res.status(200).json({
       success: true,
-      totalOrders: orders.length,
+      totalOrders: paidOrders.length,
       totalRevenue,
       salesData,
     });
