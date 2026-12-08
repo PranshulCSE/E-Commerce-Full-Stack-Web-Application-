@@ -2,11 +2,11 @@ const mongoose = require("mongoose");
 
 const ProductReviewSchema = new mongoose.Schema(
   {
-    productId: String,
-    userId: String,
-    userName: String,
-    reviewMessage: String,
-    reviewValue: Number,
+    productId: { type: String, required: true, index: true },
+    userId: { type: String, required: true },
+    userName: { type: String, required: true, trim: true },
+    reviewMessage: { type: String, required: true, trim: true },
+    reviewValue: { type: Number, required: true, min: 1, max: 5 },
   },
   { timestamps: true }
 );
