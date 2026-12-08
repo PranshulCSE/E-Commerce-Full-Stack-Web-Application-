@@ -12,8 +12,8 @@ const router = express.Router();
 router.post("/register", registerUser);
 router.post("/login", loginUser);
 
-// Protected routes
-router.post("/logout", authMiddleware, logoutUser);
+// Logout should clear the cookie even if the token is missing or expired
+router.post("/logout", logoutUser);
 router.get("/check-auth", authMiddleware, (req, res) => {
   res.status(200).json({ success: true, message: "Authenticated", user: req.user });
 });

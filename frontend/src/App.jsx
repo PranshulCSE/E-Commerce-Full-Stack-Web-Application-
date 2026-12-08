@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect } from "react";
-import { Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes } from "react-router-dom";
 import AuthLayout from "./components/auth/layout";
 import AdminLayout from "./components/admin-view/layout";
 import ShoppingLayout from "./components/shopping-view/layout";
@@ -39,84 +39,72 @@ function App() {
   }, [dispatch]);
 
   if (isLoading)
-    return <Skeleton className="w-[800] bg-black h-[600px]" />;
+    return <Skeleton className="w-[800px] max-w-full bg-black h-[600px]" />;
 
   return (
     <div className="flex flex-col overflow-hidden bg-white">
       <Suspense fallback={<Skeleton className="w-full min-h-[50vh] bg-black" />}>
         <Routes>
+          {/* ROOT */}
+          <Route
+            path="/"
+            element={
+              <CheckAuth isAuthenticated={isAuthenticated} user={user} />
+            }
+          />
 
-        {/* ROOT */}
-        <Route
-          path="/"
-          element={
-            <CheckAuth isAuthenticated={isAuthenticated} user={user} />
-          }
-        />
+          {/* AUTH */}
+          <Route
+            path="/auth"
+            element={
+              <CheckAuth isAuthenticated={isAuthenticated} user={user}>
+                <AuthLayout />
+              </CheckAuth>
+            }
+          >
+            <Route index element={<Navigate to="/auth/login" replace />} />
+            <Route path="login" element={<AuthLogin />} />
+            <Route path="register" element={<AuthRegister />} />
+          </Route>
 
-        {/* AUTH */}
-        <Route
-          path="/auth"
-          element={
-            <CheckAuth isAuthenticated={isAuthenticated} user={user}>
-              <AuthLayout />
-            </CheckAuth>
-          }
-        >
-          <Route path="login" element={<AuthLogin />} />
-          <Route path="register" element={<AuthRegister />} />
-        </Route>
+          {/* ADMIN */}
+          <Route
+            path="/admin"
+            element={
+              <CheckAuth isAuthenticated={isAuthenticated} user={user}>
+                <AdminLayout />
+              </CheckAuth>
+            }
+          >
+            <Route index element={<Navigate to="/admin/dashboard" replace />} />
+            <Route path="dashboard" element={<AdminDashboard />} />
+            <Route path="products" element={<AdminProducts />} />
+            <Route path="orders" element={<AdminOrders />} />
+            <Route path="features" element={<AdminFeatures />} />
+          </Route>
 
-        {/* ADMIN */}
-        <Route
-          path="/admin"
-          element={
-            <CheckAuth isAuthenticated={isAuthenticated} user={user}>
-              <AdminLayout />
-            </CheckAuth>
-          }
-        >
-          <Route path="dashboard" element={<AdminDashboard />} />
-          <Route path="products" element={<AdminProducts />} />
-          <Route path="orders" element={<AdminOrders />} />
-          <Route path="features" element={<AdminFeatures />} />
-        </Route>
+          {/* SHOP */}
+          <Route
+            path="/shop"
+            element={
+              <CheckAuth isAuthenticated={isAuthenticated} user={user}>
+                <ShoppingLayout />
+              </CheckAuth>
+            }
+          >
+            <Route index element={<Navigate to="/shop/home" replace />} />
+            <Route path="home" element={<ShoppingHome />} />
+            <Route path="listing" element={<ShoppingListing />} />
+            <Route path="product/:id" element={<ProductDetailsPage />} />
+            <Route path="checkout" element={<ShoppingCheckout />} />
+            <Route path="account" element={<ShoppingAccount />} />
+            <Route path="payment-success" element={<PaymentSuccessPage />} />
+            <Route path="search" element={<SearchProducts />} />
+          </Route>
 
-        {/* SHOP */}
-        <Route
-  path="/shop"
-  element={
-    <CheckAuth isAuthenticated={isAuthenticated} user={user}>
-      <ShoppingLayout />
-    </CheckAuth>
-  }
->
-  <Route path="home" element={<ShoppingHome />} />
-  <Route path="listing" element={<ShoppingListing />} />
-  <Route path="product/:id" element={<ProductDetailsPage />} />
-
-  {/* ✅ ADD CART HERE */}
-  
-
-  <Route path="checkout" element={<ShoppingCheckout />} />
-  <Route path="account" element={<ShoppingAccount />} />
-  <Route path="payment-success" element={<PaymentSuccessPage />} />
-  <Route path="search" element={<SearchProducts />} />
-
-          {/* ✅ FINAL FIX */}
-          <Route path="product/:id" element={<ProductDetailsPage />} />
-
-          <Route path="checkout" element={<ShoppingCheckout />} />
-          <Route path="account" element={<ShoppingAccount />} />
-          <Route path="payment-success" element={<PaymentSuccessPage />} />
-          <Route path="search" element={<SearchProducts />} />
-        </Route>
-          
-        {/* OTHER */}
-        <Route path="/unauth-page" element={<UnauthPage />} />
-        <Route path="/admin/dashboard" element={<AdminDashboard />} />
-        <Route path="*" element={<NotFound />} />
-
+          {/* OTHER */}
+          <Route path="/unauth-page" element={<UnauthPage />} />
+          <Route path="*" element={<NotFound />} />
         </Routes>
       </Suspense>
     </div>
