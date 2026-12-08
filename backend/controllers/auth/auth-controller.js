@@ -11,18 +11,52 @@ const getCookieOptions = () => ({
 
 // Register user
 const registerUser = async (req, res) => {
-  const { userName, email, password } = req.body;
   try {
-    const existingUser = await User.findOne({ email });
-    if (existingUser)
-      return res.status(400).json({ success: false, message: "User already exists" });
+    const { userName, email, password } = req.body || {};
+
+    if (
+      typeof userName !== "string" ||
+      !userName.trim() ||
+      typeof email !== "string" ||
+      !email.trim() ||
+      typeof password !== "string" ||
+      !password
+    ) {
+      return res
+        .status(400)
+        .json({ success: false, message: "All fields are required" });
+    }
+
+    const normalizedEmail = email.trim().toLowerCase();
+    const normalizedUserName = userName.trim();
+    const existingUser = await User.findOne({
+      $or: [{ email: normalizedEmail }, { userName: normalizedUserName }],
+    });
+    if (existingUser) {
+      return res.status(400).json({
+        success: false,
+        message:
+          existingUser.email === normalizedEmail
+            ? "User already exists with this email"
+            : "Username is already taken",
+      });
+    }
 
     const hashedPassword = await bcrypt.hash(password, 12);
-    const newUser = new User({ userName, email, password: hashedPassword });
+    const newUser = new User({
+      userName: normalizedUserName,
+      email: normalizedEmail,
+      password: hashedPassword,
+    });
     await newUser.save();
 
     res.status(201).json({ success: true, message: "Registration successful" });
   } catch (err) {
+    if (err?.code === 11000) {
+      return res
+        .status(400)
+        .json({ success: false, message: "User already exists" });
+    }
     console.error(err);
     res.status(500).json({ success: false, message: "Server error" });
   }
@@ -30,8 +64,9 @@ const registerUser = async (req, res) => {
 
 // Login user
 const loginUser = async (req, res) => {
-  const { email, password } = req.body;
   try {
+    const { email, password } = req.body || {};
+
     if (!process.env.CLIENT_SECRET_KEY) {
       return res.status(500).json({
         success: false,
@@ -39,7 +74,18 @@ const loginUser = async (req, res) => {
       });
     }
 
-    const user = await User.findOne({ email });
+    if (
+      typeof email !== "string" ||
+      !email.trim() ||
+      typeof password !== "string" ||
+      !password
+    ) {
+      return res
+        .status(400)
+        .json({ success: false, message: "Email and password are required" });
+    }
+
+    const user = await User.findOne({ email: email.trim().toLowerCase() });
     if (!user)
       return res.status(400).json({ success: false, message: "User not found" });
 
@@ -53,11 +99,16 @@ const loginUser = async (req, res) => {
       { expiresIn: "60m" }
     );
 
-    res.cookie("token", token, getCookieOptions()).json({
-      success: true,
-      message: "Logged in successfully",
-      user: { id: user._id, userName: user.userName, email: user.email, role: user.role },
-    });
+    res
+      .cookie("token", token, {
+        ...getCookieOptions(),
+        maxAge: 60 * 60 * 1000,
+      })
+      .json({
+        success: true,
+        message: "Logged in successfully",
+        user: { id: user._id, userName: user.userName, email: user.email, role: user.role },
+      });
   } catch (err) {
     console.error(err);
     res.status(500).json({ success: false, message: "Server error" });
