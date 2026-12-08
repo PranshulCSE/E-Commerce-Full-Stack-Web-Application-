@@ -1,16 +1,19 @@
 const Product = require("../../models/Product");
+const { escapeRegExp } = require("../../helpers/utils");
 
 const searchProducts = async (req, res) => {
   try {
     const { keyword } = req.params;
-    if (!keyword || typeof keyword !== "string") {
+    const trimmedKeyword = typeof keyword === "string" ? keyword.trim() : "";
+
+    if (!trimmedKeyword) {
       return res.status(400).json({
-        succes: false,
+        success: false,
         message: "Keyword is required and must be in string format",
       });
     }
 
-    const regEx = new RegExp(keyword, "i");
+    const regEx = new RegExp(escapeRegExp(trimmedKeyword), "i");
 
     const createSearchQuery = {
       $or: [
