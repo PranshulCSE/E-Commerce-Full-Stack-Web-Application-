@@ -2,12 +2,12 @@ const mongoose = require("mongoose");
 
 const AddressSchema = new mongoose.Schema(
   {
-    userId: String,
-    address: String,
-    city: String,
-    pincode: String,
-    phone: String,
-    notes: String,
+    userId: { type: String, required: true, trim: true },
+    address: { type: String, required: true, trim: true },
+    city: { type: String, required: true, trim: true },
+    pincode: { type: String, required: true, trim: true },
+    phone: { type: String, required: true, trim: true },
+    notes: { type: String, trim: true, default: "" },
   },
   { timestamps: true }
 );
