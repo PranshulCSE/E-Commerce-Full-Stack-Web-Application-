@@ -1,12 +1,56 @@
+const mongoose = require("mongoose");
 const Cart = require("../../models/Cart");
 const Product = require("../../models/Product");
+
+/**
+ * Populates product details on a Cart document, removes orphaned deleted
+ * products from persistence, and returns a normalized response payload.
+ */
+async function buildPopulatedCartPayload(cart) {
+  await cart.populate({
+    path: "items.productId",
+    select: "images title price salePrice totalStock",
+  });
+
+  const validItems = cart.items.filter((item) => item.productId);
+  if (validItems.length < cart.items.length) {
+    cart.items = validItems.map((item) => ({
+      productId: item.productId._id,
+      quantity: item.quantity,
+    }));
+    await cart.save();
+    await cart.populate({
+      path: "items.productId",
+      select: "images title price salePrice totalStock",
+    });
+  }
+
+  const populateCartItems = cart.items.map((item) => ({
+    productId: item.productId._id,
+    image: item.productId.images?.[0] || null,
+    title: item.productId.title,
+    price: item.productId.price,
+    salePrice: item.productId.salePrice,
+    totalStock: item.productId.totalStock,
+    quantity: item.quantity,
+  }));
+
+  return {
+    ...cart.toObject(),
+    items: populateCartItems,
+  };
+}
 
 const addToCart = async (req, res) => {
   try {
     const userId = req.user.id;
-    const { productId, quantity } = req.body;
+    const { productId, quantity } = req.body || {};
 
-    if (!productId || !Number.isInteger(quantity) || quantity <= 0) {
+    if (
+      !mongoose.Types.ObjectId.isValid(productId) ||
+      !Number.isInteger(quantity) ||
+      quantity <= 0
+    ) {
       return res.status(400).json({
         success: false,
         message: "Invalid data provided!",
@@ -22,8 +66,8 @@ const addToCart = async (req, res) => {
       });
     }
 
-    const existingCart = await Cart.findOne({ userId });
-    const existingItem = existingCart?.items.find(
+    let cart = await Cart.findOne({ userId });
+    const existingItem = cart?.items.find(
       (item) => item.productId.toString() === productId
     );
     if ((existingItem?.quantity || 0) + quantity > product.totalStock) {
@@ -32,8 +76,6 @@ const addToCart = async (req, res) => {
         message: "Requested quantity exceeds available stock",
       });
     }
-
-    let cart = existingCart;
 
     if (!cart) {
       cart = new Cart({ userId, items: [] });
@@ -50,9 +92,11 @@ const addToCart = async (req, res) => {
     }
 
     await cart.save();
+    const data = await buildPopulatedCartPayload(cart);
+
     res.status(200).json({
       success: true,
-      data: cart,
+      data,
     });
   } catch (error) {
     console.log(error);
@@ -67,42 +111,20 @@ const fetchCartItems = async (req, res) => {
   try {
     const userId = req.user.id;
 
-    const cart = await Cart.findOne({ userId }).populate({
-      path: "items.productId",
-      select: "images title price salePrice",
-    });
+    const cart = await Cart.findOne({ userId });
 
     if (!cart) {
-      return res.status(404).json({
-        success: false,
-        message: "Cart not found!",
+      return res.status(200).json({
+        success: true,
+        data: { userId, items: [] },
       });
     }
 
-    const validItems = cart.items.filter(
-      (productItem) => productItem.productId
-    );
-
-    if (validItems.length < cart.items.length) {
-      cart.items = validItems;
-      await cart.save();
-    }
-
-    const populateCartItems = validItems.map((item) => ({
-      productId: item.productId._id,
-      image: item.productId.images?.[0],
-      title: item.productId.title,
-      price: item.productId.price,
-      salePrice: item.productId.salePrice,
-      quantity: item.quantity,
-    }));
+    const data = await buildPopulatedCartPayload(cart);
 
     res.status(200).json({
       success: true,
-      data: {
-        ...cart._doc,
-        items: populateCartItems,
-      },
+      data,
     });
   } catch (error) {
     console.log(error);
@@ -116,9 +138,13 @@ const fetchCartItems = async (req, res) => {
 const updateCartItemQty = async (req, res) => {
   try {
     const userId = req.user.id;
-    const { productId, quantity } = req.body;
+    const { productId, quantity } = req.body || {};
 
-    if (!productId || !Number.isInteger(quantity) || quantity <= 0) {
+    if (
+      !mongoose.Types.ObjectId.isValid(productId) ||
+      !Number.isInteger(quantity) ||
+      quantity <= 0
+    ) {
       return res.status(400).json({
         success: false,
         message: "Invalid data provided!",
@@ -162,26 +188,11 @@ const updateCartItemQty = async (req, res) => {
     cart.items[findCurrentProductIndex].quantity = quantity;
     await cart.save();
 
-    await cart.populate({
-      path: "items.productId",
-      select: "images title price salePrice",
-    });
-
-    const populateCartItems = cart.items.map((item) => ({
-      productId: item.productId ? item.productId._id : null,
-      image: item.productId?.images?.[0] || null,
-      title: item.productId ? item.productId.title : "Product not found",
-      price: item.productId ? item.productId.price : null,
-      salePrice: item.productId ? item.productId.salePrice : null,
-      quantity: item.quantity,
-    }));
+    const data = await buildPopulatedCartPayload(cart);
 
     res.status(200).json({
       success: true,
-      data: {
-        ...cart._doc,
-        items: populateCartItems,
-      },
+      data,
     });
   } catch (error) {
     console.log(error);
@@ -196,17 +207,14 @@ const deleteCartItem = async (req, res) => {
   try {
     const userId = req.user.id;
     const { productId } = req.params;
-    if (!productId) {
+    if (!mongoose.Types.ObjectId.isValid(productId)) {
       return res.status(400).json({
         success: false,
         message: "Invalid data provided!",
       });
     }
 
-    const cart = await Cart.findOne({ userId }).populate({
-      path: "items.productId",
-      select: "images title price salePrice",
-    });
+    const cart = await Cart.findOne({ userId });
 
     if (!cart) {
       return res.status(404).json({
@@ -216,31 +224,15 @@ const deleteCartItem = async (req, res) => {
     }
 
     cart.items = cart.items.filter(
-      (item) => item.productId?._id.toString() !== productId
+      (item) => item.productId && item.productId.toString() !== productId
     );
 
     await cart.save();
-
-    await cart.populate({
-      path: "items.productId",
-      select: "images title price salePrice",
-    });
-
-    const populateCartItems = cart.items.map((item) => ({
-      productId: item.productId ? item.productId._id : null,
-      image: item.productId?.images?.[0] || null,
-      title: item.productId ? item.productId.title : "Product not found",
-      price: item.productId ? item.productId.price : null,
-      salePrice: item.productId ? item.productId.salePrice : null,
-      quantity: item.quantity,
-    }));
+    const data = await buildPopulatedCartPayload(cart);
 
     res.status(200).json({
       success: true,
-      data: {
-        ...cart._doc,
-        items: populateCartItems,
-      },
+      data,
     });
   } catch (error) {
     console.log(error);

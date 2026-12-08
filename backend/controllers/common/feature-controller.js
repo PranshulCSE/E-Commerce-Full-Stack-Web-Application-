@@ -2,12 +2,17 @@ const Feature = require("../../models/Feature");
 
 const addFeatureImage = async (req, res) => {
   try {
-    const { image } = req.body;
+    const { image } = req.body || {};
 
-    console.log(image, "image");
+    if (typeof image !== "string" || !image.trim()) {
+      return res.status(400).json({
+        success: false,
+        message: "A valid feature image URL is required",
+      });
+    }
 
     const featureImages = new Feature({
-      image,
+      image: image.trim(),
     });
 
     await featureImages.save();
