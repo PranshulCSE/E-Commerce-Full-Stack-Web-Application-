@@ -1,5 +1,5 @@
 import { createAsyncThunk, createSlice } from "@reduxjs/toolkit";
-import axios from "axios";
+import api, { getApiErrorPayload } from "@/lib/api";
 
 const initialState = {
   isLoading: false,
@@ -7,13 +7,19 @@ const initialState = {
 };
 
 export const getSearchResults = createAsyncThunk(
-  "/order/getSearchResults",
-  async (keyword) => {
-    const response = await axios.get(
-      `http://localhost:5000/api/shop/search/${keyword}`
-    );
+  "search/getSearchResults",
+  async (keyword, { rejectWithValue }) => {
+    try {
+      const response = await api.get(
+        `/api/shop/search/${encodeURIComponent(keyword)}`
+      );
 
-    return response.data;
+      return response.data;
+    } catch (error) {
+      return rejectWithValue(
+        getApiErrorPayload(error, "Failed to search products")
+      );
+    }
   }
 );
 
@@ -32,7 +38,7 @@ const searchSlice = createSlice({
       })
       .addCase(getSearchResults.fulfilled, (state, action) => {
         state.isLoading = false;
-        state.searchResults = action.payload.data;
+        state.searchResults = action.payload?.data || [];
       })
       .addCase(getSearchResults.rejected, (state) => {
         state.isLoading = false;
