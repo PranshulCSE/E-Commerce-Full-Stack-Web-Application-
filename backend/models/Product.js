@@ -15,16 +15,24 @@ const ProductSchema = new mongoose.Schema(
     brand: String,
     price: {
       type: Number,
-      required: true
+      required: true,
+      min: 0,
     },
-    salePrice: Number,
+    salePrice: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
     totalStock: {
       type: Number,
-      default: 0
+      default: 0,
+      min: 0,
     },
     averageReview: {
       type: Number,
-      default: 0
+      default: 0,
+      min: 0,
+      max: 5,
     },
   },
   { timestamps: true }
