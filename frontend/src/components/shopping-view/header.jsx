@@ -5,7 +5,13 @@ import {
   useNavigate,
   useSearchParams,
 } from "react-router-dom";
-import { Sheet, SheetContent, SheetTrigger } from "../ui/sheet";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetTitle,
+  SheetTrigger,
+} from "../ui/sheet";
 import { Button } from "../ui/button";
 import { useDispatch, useSelector } from "react-redux";
 import { shoppingViewHeaderMenuItems } from "@/config";
@@ -22,49 +28,65 @@ import { logoutUser } from "@/store/auth-slice";
 import UserCartWrapper from "./cart-wrapper";
 import { useEffect, useState } from "react";
 import { fetchCartItems } from "@/store/shop/cart-slice";
-import { Label } from "../ui/label";
 
-function MenuItems() {
+function MenuItems({ onItemSelect }) {
   const navigate = useNavigate();
   const location = useLocation();
   const [, setSearchParams] = useSearchParams();
 
   function handleNavigate(getCurrentMenuItem) {
     sessionStorage.removeItem("filters");
-    const currentFilter =
+    const isCategoryFilter =
       getCurrentMenuItem.id !== "home" &&
       getCurrentMenuItem.id !== "products" &&
-      getCurrentMenuItem.id !== "search"
-        ? {
-            category: [getCurrentMenuItem.id],
-          }
-        : null;
+      getCurrentMenuItem.id !== "search";
 
-    sessionStorage.setItem("filters", JSON.stringify(currentFilter));
+    const currentFilter = isCategoryFilter
+      ? { category: [getCurrentMenuItem.id] }
+      : null;
 
-    location.pathname.includes("listing") && currentFilter !== null
-      ? setSearchParams(
-          new URLSearchParams(`?category=${getCurrentMenuItem.id}`)
-        )
-      : navigate(getCurrentMenuItem.path);
+    if (isCategoryFilter) {
+      sessionStorage.setItem("filters", JSON.stringify(currentFilter));
+      if (location.pathname.startsWith("/shop/listing")) {
+        setSearchParams(
+          new URLSearchParams({ category: getCurrentMenuItem.id })
+        );
+      } else {
+        navigate(
+          `${getCurrentMenuItem.path}?category=${encodeURIComponent(
+            getCurrentMenuItem.id
+          )}`
+        );
+      }
+    } else if (
+      getCurrentMenuItem.id === "products" &&
+      location.pathname.startsWith("/shop/listing")
+    ) {
+      setSearchParams(new URLSearchParams());
+    } else {
+      navigate(getCurrentMenuItem.path);
+    }
+
+    onItemSelect?.();
   }
 
   return (
     <nav className="flex flex-col mb-3 lg:mb-0 lg:items-center gap-6 lg:flex-row">
       {shoppingViewHeaderMenuItems.map((menuItem) => (
-        <Label
+        <button
+          type="button"
           onClick={() => handleNavigate(menuItem)}
-          className="text-sm font-medium cursor-pointer"
+          className="text-left text-sm font-medium cursor-pointer bg-transparent border-0 p-0 hover:text-primary"
           key={menuItem.id}
         >
           {menuItem.label}
-        </Label>
+        </button>
       ))}
     </nav>
   );
 }
 
-function HeaderRightContent() {
+function HeaderRightContent({ onMenuClose }) {
   const { user } = useSelector((state) => state.auth);
   const { cartItems } = useSelector((state) => state.shopCart);
   const [openCartSheet, setOpenCartSheet] = useState(false);
@@ -72,19 +94,18 @@ function HeaderRightContent() {
   const dispatch = useDispatch();
 
   function handleLogout() {
+    onMenuClose?.();
     dispatch(logoutUser());
   }
 
-  useEffect(() => {
-    dispatch(fetchCartItems(user?.id));
-  }, [dispatch, user?.id]);
-
-  console.log(cartItems, "pratik");
+  const avatarInitial =
+    user?.userName?.trim()?.[0]?.toUpperCase() || "U";
 
   return (
     <div className="flex lg:items-center lg:flex-row flex-col gap-4">
-      <Sheet open={openCartSheet} onOpenChange={() => setOpenCartSheet(false)}>
+      <Sheet open={openCartSheet} onOpenChange={setOpenCartSheet}>
         <Button
+          type="button"
           onClick={() => setOpenCartSheet(true)}
           variant="outline"
           size="icon"
@@ -98,26 +119,27 @@ function HeaderRightContent() {
         </Button>
         <UserCartWrapper
           setOpenCartSheet={setOpenCartSheet}
-          cartItems={
-            cartItems && cartItems.items && cartItems.items.length > 0
-              ? cartItems.items
-              : []
-          }
+          cartItems={cartItems?.items?.length ? cartItems.items : []}
         />
       </Sheet>
 
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Avatar className="bg-black">
+          <Avatar className="bg-black cursor-pointer">
             <AvatarFallback className="bg-black text-white font-extrabold">
-              {user?.userName[0].toUpperCase()}
+              {avatarInitial}
             </AvatarFallback>
           </Avatar>
         </DropdownMenuTrigger>
-        <DropdownMenuContent side="right" className="w-56">
+        <DropdownMenuContent align="end" className="w-56">
           <DropdownMenuLabel>Logged in as {user?.userName}</DropdownMenuLabel>
           <DropdownMenuSeparator />
-          <DropdownMenuItem onClick={() => navigate("/shop/account")}>
+          <DropdownMenuItem
+            onClick={() => {
+              onMenuClose?.();
+              navigate("/shop/account");
+            }}
+          >
             <UserCog className="mr-2 h-4 w-4" />
             Account
           </DropdownMenuItem>
@@ -133,6 +155,16 @@ function HeaderRightContent() {
 }
 
 function ShoppingHeader() {
+  const [openMenuSheet, setOpenMenuSheet] = useState(false);
+  const { user } = useSelector((state) => state.auth);
+  const dispatch = useDispatch();
+
+  useEffect(() => {
+    if (user?.id) {
+      dispatch(fetchCartItems());
+    }
+  }, [dispatch, user?.id]);
+
   return (
     <header className="sticky top-0 z-40 w-full border-b bg-background">
       <div className="flex h-16 items-center justify-between px-4 md:px-6">
@@ -140,7 +172,7 @@ function ShoppingHeader() {
           <HousePlug className="h-6 w-6" />
           <span className="font-bold">EliteTechShop</span>
         </Link>
-        <Sheet>
+        <Sheet open={openMenuSheet} onOpenChange={setOpenMenuSheet}>
           <SheetTrigger asChild>
             <Button variant="outline" size="icon" className="lg:hidden">
               <Menu className="h-6 w-6" />
@@ -148,8 +180,12 @@ function ShoppingHeader() {
             </Button>
           </SheetTrigger>
           <SheetContent side="left" className="w-full max-w-xs">
-            <MenuItems />
-            <HeaderRightContent />
+            <SheetTitle className="sr-only">Navigation Menu</SheetTitle>
+            <SheetDescription className="sr-only">
+              Browse store categories, cart, and account options
+            </SheetDescription>
+            <MenuItems onItemSelect={() => setOpenMenuSheet(false)} />
+            <HeaderRightContent onMenuClose={() => setOpenMenuSheet(false)} />
           </SheetContent>
         </Sheet>
         <div className="hidden lg:block">
