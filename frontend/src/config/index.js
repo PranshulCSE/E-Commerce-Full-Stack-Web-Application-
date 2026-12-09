@@ -58,10 +58,10 @@ export const addProductFormElements = [
     name: "category",
     componentType: "select",
     options: [
-      { id: "computer", label: "computer" },
-      { id: "laptop", label: "laptop" },
+      { id: "computer", label: "Computer" },
+      { id: "laptop", label: "Laptop" },
       { id: "MacBook", label: "MacBook" },
-      { id: "accessories", label: "accessories" },
+      { id: "accessories", label: "Accessories" },
       { id: "Tablet", label: "Tablet" },
     ],
   },
@@ -115,12 +115,12 @@ export const shoppingViewHeaderMenuItems = [
   },
   {
     id: "computer",
-    label: "computer",
+    label: "Computer",
     path: "/shop/listing",
   },
   {
     id: "laptop",
-    label: "laptop",
+    label: "Laptop",
     path: "/shop/listing",
   },
   {
@@ -146,29 +146,29 @@ export const shoppingViewHeaderMenuItems = [
 ];
 
 export const categoryOptionsMap = {
-  computer: "computer",
-  laptop: "laptop",
+  computer: "Computer",
+  laptop: "Laptop",
   MacBook: "MacBook",
   accessories: "Accessories",
   Tablet: "Tablet",
 };
 
 export const brandOptionsMap = {
- dell: "Dell",
+  dell: "Dell",
   hp: "HP",
   lenovo: "Lenovo",
   asus: "ASUS",
   apple: "Apple",
   acer: "Acer",
-  msi: "MSI"
+  msi: "MSI",
 };
 
 export const filterOptions = {
   category: [
-    { id: "computer", label: "computer" },
-    { id: "laptop", label: "laptop" },
+    { id: "computer", label: "Computer" },
+    { id: "laptop", label: "Laptop" },
     { id: "MacBook", label: "MacBook" },
-    { id: "accessories", label: "accessories" },
+    { id: "accessories", label: "Accessories" },
     { id: "Tablet", label: "Tablet" },
   ],
   brand: [
