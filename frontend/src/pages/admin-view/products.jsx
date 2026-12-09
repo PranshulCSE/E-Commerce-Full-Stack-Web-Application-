@@ -29,85 +29,121 @@ const initialFormData = {
 function AdminProducts() {
   const [openCreateProductsDialog, setOpenCreateProductsDialog] = useState(false);
   const [formData, setFormData] = useState(initialFormData);
-  const [imageFile, setImageFile] = useState(null);
-  const [uploadedImageUrl, setUploadedImageUrl] = useState([]); // ✅ FIX
+  const [imageFile, setImageFile] = useState([]);
+  const [uploadedImageUrl, setUploadedImageUrl] = useState([]);
   const [imageLoadingState, setImageLoadingState] = useState(false);
   const [currentEditedId, setCurrentEditedId] = useState(null);
 
-  const { productList } = useSelector((state) => state.adminProducts);
+  const { productList, isLoading } = useSelector(
+    (state) => state.adminProducts
+  );
   const dispatch = useDispatch();
   const { toast } = useToast();
 
-  // ✅ Sync uploaded images to formData
-  useEffect(() => {
-    if (uploadedImageUrl?.length > 0) {
-      setFormData((prev) => ({
-        ...prev,
-        images: uploadedImageUrl,
+  function handleImagesChange(urlsOrUpdater) {
+    setUploadedImageUrl((prev) => {
+      const next =
+        typeof urlsOrUpdater === "function"
+          ? urlsOrUpdater(prev)
+          : urlsOrUpdater;
+      setFormData((prevForm) => ({
+        ...prevForm,
+        images: Array.isArray(next) ? next : [],
       }));
-    }
-  }, [uploadedImageUrl]);
+      return next;
+    });
+  }
 
-  // ✅ LOAD images in edit mode
   useEffect(() => {
-    if (currentEditedId !== null && formData?.images) {
-      setUploadedImageUrl(formData.images);
+    if (currentEditedId !== null) {
+      setUploadedImageUrl(formData.images || []);
     }
-  }, [currentEditedId, formData.images]);
+    // Only seed uploadedImageUrl when entering/changing edit target
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentEditedId]);
 
-  // ✅ SUBMIT
+  function resetDialogState() {
+    setFormData(initialFormData);
+    setImageFile([]);
+    setUploadedImageUrl([]);
+    setOpenCreateProductsDialog(false);
+    setCurrentEditedId(null);
+  }
+
   async function onSubmit(event) {
     event.preventDefault();
 
-    try {
-      const finalFormData = {
-        ...formData,
-        images: uploadedImageUrl,
-      };
+    const finalFormData = {
+      ...formData,
+      images: uploadedImageUrl,
+      price: Number(formData.price),
+      salePrice:
+        formData.salePrice === "" || formData.salePrice === undefined
+          ? 0
+          : Number(formData.salePrice),
+      totalStock: Number(formData.totalStock),
+    };
 
-      if (currentEditedId !== null) {
-        const data = await dispatch(
-          editProduct({ id: currentEditedId, formData: finalFormData })
-        );
-        if (data?.payload?.success) {
-          toast({ title: "Product updated successfully" });
-        }
-      } else {
-        const data = await dispatch(addNewProduct(finalFormData));
-        if (data?.payload?.success) {
-          toast({ title: "Product added successfully" });
-        }
-      }
+    const action =
+      currentEditedId !== null
+        ? editProduct({ id: currentEditedId, formData: finalFormData })
+        : addNewProduct(finalFormData);
 
+    const data = await dispatch(action);
+    if (data?.payload?.success) {
+      toast({
+        title:
+          currentEditedId !== null
+            ? "Product updated successfully"
+            : "Product added successfully",
+      });
       dispatch(fetchAllProducts());
-      setFormData(initialFormData);
-      setImageFile(null);
-      setUploadedImageUrl([]);
-      setOpenCreateProductsDialog(false);
-      setCurrentEditedId(null);
-    } catch (error) {
-      console.error(error);
+      resetDialogState();
+    } else {
+      toast({
+        title: data?.payload?.message || "Failed to save product",
+        variant: "destructive",
+      });
     }
   }
 
   function handleDelete(productId) {
     dispatch(deleteProduct(productId)).then((data) => {
       if (data?.payload?.success) {
+        toast({ title: "Product deleted successfully" });
         dispatch(fetchAllProducts());
+      } else {
+        toast({
+          title: data?.payload?.message || "Failed to delete product",
+          variant: "destructive",
+        });
       }
     });
   }
 
-  // ✅ VALIDATION FIX
   function isFormValid() {
+    const hasPrice =
+      formData.price !== "" &&
+      formData.price !== null &&
+      Number.isFinite(Number(formData.price)) &&
+      Number(formData.price) >= 0;
+    const hasStock =
+      formData.totalStock !== "" &&
+      formData.totalStock !== null &&
+      Number.isFinite(Number(formData.totalStock)) &&
+      Number(formData.totalStock) >= 0;
+
     return (
-      formData.images.length > 0 &&
-      formData.title &&
-      formData.description &&
-      formData.category &&
-      formData.brand &&
-      formData.price &&
-      formData.totalStock
+      !imageLoadingState &&
+      !isLoading &&
+      Array.isArray(uploadedImageUrl) &&
+      uploadedImageUrl.length > 0 &&
+      Boolean(formData.title?.trim()) &&
+      Boolean(formData.description?.trim()) &&
+      Boolean(formData.category?.trim()) &&
+      Boolean(formData.brand?.trim()) &&
+      hasPrice &&
+      hasStock
     );
   }
 
@@ -138,11 +174,12 @@ function AdminProducts() {
 
       <Sheet
         open={openCreateProductsDialog}
-        onOpenChange={() => {
-          setOpenCreateProductsDialog(false);
-          setCurrentEditedId(null);
-          setFormData(initialFormData);
-          setUploadedImageUrl([]);
+        onOpenChange={(open) => {
+          if (!open) {
+            resetDialogState();
+          } else {
+            setOpenCreateProductsDialog(true);
+          }
         }}
       >
         <SheetContent side="right" className="overflow-auto">
@@ -156,10 +193,10 @@ function AdminProducts() {
             imageFile={imageFile}
             setImageFile={setImageFile}
             uploadedImageUrl={uploadedImageUrl}
-            setUploadedImageUrl={setUploadedImageUrl}
+            setUploadedImageUrl={handleImagesChange}
             setImageLoadingState={setImageLoadingState}
             imageLoadingState={imageLoadingState}
-            isEditMode={false} // ✅ allow editing images
+            isEditMode={false}
           />
 
           <div className="py-6">

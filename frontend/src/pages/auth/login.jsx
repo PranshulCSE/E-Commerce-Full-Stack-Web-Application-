@@ -3,7 +3,7 @@ import { useToast } from "@/components/ui/use-toast";
 import { loginFormControls } from "@/config";
 import { loginUser } from "@/store/auth-slice";
 import { useState } from "react";
-import { useDispatch } from "react-redux";
+import { useDispatch, useSelector } from "react-redux";
 import { Link } from "react-router-dom";
 
 const initialState = {
@@ -13,6 +13,7 @@ const initialState = {
 
 function AuthLogin() {
   const [formData, setFormData] = useState(initialState);
+  const { isSubmitting } = useSelector((state) => state.auth);
   const dispatch = useDispatch();
   const { toast } = useToast();
 
@@ -26,7 +27,9 @@ function AuthLogin() {
         });
       } else {
         toast({
-          title: data?.payload?.message,
+          title:
+            data?.payload?.message ||
+            "Unable to log in. Please check your connection and try again.",
           variant: "destructive",
         });
       }
@@ -51,10 +54,11 @@ function AuthLogin() {
       </div>
       <CommonForm
         formControls={loginFormControls}
-        buttonText={"Sign In"}
+        buttonText={isSubmitting ? "Signing In..." : "Sign In"}
         formData={formData}
         setFormData={setFormData}
         onSubmit={onSubmit}
+        isBtnDisabled={isSubmitting}
       />
     </div>
   );
