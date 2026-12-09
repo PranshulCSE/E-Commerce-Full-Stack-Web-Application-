@@ -1,60 +1,42 @@
 import { Navigate, useLocation } from "react-router-dom";
 
 function CheckAuth({ isAuthenticated, user, children }) {
-  const location = useLocation();
-
-  console.log(location.pathname, isAuthenticated);
+  const { pathname } = useLocation();
+  const isAuthRoute = pathname === "/auth" || pathname.startsWith("/auth/");
+  const isAdminRoute = pathname === "/admin" || pathname.startsWith("/admin/");
+  const isShopRoute = pathname === "/shop" || pathname.startsWith("/shop/");
+  const homePath = user?.role === "admin" ? "/admin/dashboard" : "/shop/home";
 
   // ROOT
-  if (location.pathname === "/") {
-    if (!isAuthenticated) {
-      return <Navigate to="/auth/login" />;
-    } else {
-      return user?.role === "admin"
-        ? <Navigate to="/admin/dashboard" />
-        : <Navigate to="/shop/home" />;
-    }
+  if (pathname === "/") {
+    return (
+      <Navigate to={isAuthenticated ? homePath : "/auth/login"} replace />
+    );
   }
 
   // NOT LOGGED IN
-  if (
-    !isAuthenticated &&
-    !(
-      location.pathname.includes("/login") ||
-      location.pathname.includes("/register")
-    )
-  ) {
-    return <Navigate to="/auth/login" />;
+  if (!isAuthenticated && !isAuthRoute) {
+    return <Navigate to="/auth/login" replace />;
   }
 
-  // LOGGED IN → LOGIN PAGE BLOCK
-  if (
-    isAuthenticated &&
-    (location.pathname.includes("/login") ||
-      location.pathname.includes("/register"))
-  ) {
-    return user?.role === "admin"
-      ? <Navigate to="/admin/dashboard" />
-      : <Navigate to="/shop/home" />;
+  // LOGGED IN -> AUTH PAGES
+  if (isAuthenticated && isAuthRoute) {
+    return <Navigate to={homePath} replace />;
   }
 
   // USER TRYING ADMIN
-  if (
-    isAuthenticated &&
-    user?.role !== "admin" &&
-    location.pathname.includes("admin")
-  ) {
-    return <Navigate to="/unauth-page" />;
+  if (isAuthenticated && user?.role !== "admin" && isAdminRoute) {
+    return <Navigate to="/unauth-page" replace />;
   }
 
-  // ❌ FIXED: allow product page
+  // ADMIN ON SHOP ROUTES (allow product details preview)
   if (
     isAuthenticated &&
     user?.role === "admin" &&
-    location.pathname.includes("shop") &&
-    !location.pathname.includes("/shop/product") // ✅ allow product page
+    isShopRoute &&
+    !pathname.startsWith("/shop/product/")
   ) {
-    return <Navigate to="/admin/dashboard" />;
+    return <Navigate to="/admin/dashboard" replace />;
   }
 
   return <>{children}</>;

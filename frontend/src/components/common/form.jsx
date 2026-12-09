@@ -20,7 +20,7 @@ function CommonForm({
 }) {
   function renderInputsByComponentType(getControlItem) {
     let element = null;
-    const value = formData[getControlItem.name] || "";
+    const value = formData?.[getControlItem.name] ?? "";
 
     switch (getControlItem.componentType) {
       case "input":
@@ -32,10 +32,10 @@ function CommonForm({
             type={getControlItem.type}
             value={value}
             onChange={(event) =>
-              setFormData({
-                ...formData,
+              setFormData((prev) => ({
+                ...prev,
                 [getControlItem.name]: event.target.value,
-              })
+              }))
             }
           />
         );
@@ -44,11 +44,11 @@ function CommonForm({
       case "select":
         element = (
           <Select
-            onValueChange={(value) =>
-              setFormData({
-                ...formData,
-                [getControlItem.name]: value,
-              })
+            onValueChange={(val) =>
+              setFormData((prev) => ({
+                ...prev,
+                [getControlItem.name]: val,
+              }))
             }
             value={value}
           >
@@ -73,13 +73,13 @@ function CommonForm({
           <Textarea
             name={getControlItem.name}
             placeholder={getControlItem.placeholder}
-            id={getControlItem.id}
+            id={getControlItem.name}
             value={value}
             onChange={(event) =>
-              setFormData({
-                ...formData,
+              setFormData((prev) => ({
+                ...prev,
                 [getControlItem.name]: event.target.value,
-              })
+              }))
             }
           />
         );
@@ -95,10 +95,10 @@ function CommonForm({
             type={getControlItem.type}
             value={value}
             onChange={(event) =>
-              setFormData({
-                ...formData,
+              setFormData((prev) => ({
+                ...prev,
                 [getControlItem.name]: event.target.value,
-              })
+              }))
             }
           />
         );
@@ -113,7 +113,9 @@ function CommonForm({
       <div className="flex flex-col gap-3">
         {formControls.map((controlItem) => (
           <div className="grid w-full gap-1.5" key={controlItem.name}>
-            <Label className="mb-1">{controlItem.label}</Label>
+            <Label htmlFor={controlItem.name} className="mb-1">
+              {controlItem.label}
+            </Label>
             {renderInputsByComponentType(controlItem)}
           </div>
         ))}
