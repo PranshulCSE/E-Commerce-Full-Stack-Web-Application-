@@ -1,35 +1,34 @@
 import { useNavigate } from "react-router-dom";
 import { Button } from "../ui/button";
-import { SheetContent, SheetHeader, SheetTitle } from "../ui/sheet";
+import {
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "../ui/sheet";
 import UserCartItemsContent from "./cart-items-content";
+import { calculateCartTotal } from "@/lib/utils";
 
 function UserCartWrapper({ cartItems, setOpenCartSheet }) {
   const navigate = useNavigate();
 
-  const totalCartAmount =
-    cartItems && cartItems.length > 0
-      ? cartItems.reduce(
-          (sum, currentItem) =>
-            sum +
-            (currentItem?.salePrice > 0
-              ? currentItem?.salePrice
-              : currentItem?.price) *
-              currentItem?.quantity,
-          0
-        )
-      : 0;
+  const totalCartAmount = calculateCartTotal(cartItems);
+  const hasItems = Array.isArray(cartItems) && cartItems.length > 0;
 
   return (
-    <SheetContent className="sm:max-w-md">
+    <SheetContent className="sm:max-w-md overflow-y-auto">
       <SheetHeader>
         <SheetTitle>Your Cart</SheetTitle>
+        <SheetDescription className="sr-only">
+          Review items in your shopping cart and proceed to checkout
+        </SheetDescription>
       </SheetHeader>
 
       <div className="mt-8 space-y-4">
-        {cartItems && cartItems.length > 0 ? (
+        {hasItems ? (
           cartItems.map((item) => (
             <UserCartItemsContent
-              key={item.productId || item._id} // ✅ key दिला
+              key={item.productId || item._id}
               cartItem={item}
             />
           ))
@@ -46,6 +45,7 @@ function UserCartWrapper({ cartItems, setOpenCartSheet }) {
       </div>
 
       <Button
+        disabled={!hasItems}
         onClick={() => {
           navigate("/shop/checkout");
           setOpenCartSheet(false);
