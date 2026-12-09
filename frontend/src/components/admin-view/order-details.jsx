@@ -1,6 +1,6 @@
 import { useState } from "react";
 import CommonForm from "../common/form";
-import { DialogContent, DialogTitle } from "../ui/dialog";
+import { DialogContent, DialogDescription, DialogTitle } from "../ui/dialog";
 import { Label } from "../ui/label";
 import { Separator } from "../ui/separator";
 import { Badge } from "../ui/badge";
@@ -11,7 +11,7 @@ import {
   updateOrderStatus,
 } from "@/store/admin/order-slice";
 import { useToast } from "../ui/use-toast";
-import { VisuallyHidden } from "@radix-ui/react-visually-hidden";
+import { getOrderStatusColor } from "@/lib/utils";
 
 const initialFormData = {
   status: "",
@@ -19,11 +19,9 @@ const initialFormData = {
 
 function AdminOrderDetailsView({ orderDetails }) {
   const [formData, setFormData] = useState(initialFormData);
-  const { user } = useSelector((state) => state.auth);
+  const { isLoading } = useSelector((state) => state.adminOrder);
   const dispatch = useDispatch();
   const { toast } = useToast();
-
-  console.log(orderDetails, "orderDetails");
 
   function handleUpdateStatus(event) {
     event.preventDefault();
@@ -44,31 +42,21 @@ function AdminOrderDetailsView({ orderDetails }) {
         toast({
           title: data?.payload?.message,
         });
+      } else {
+        toast({
+          title: data?.payload?.message || "Failed to update order status",
+          variant: "destructive",
+        });
       }
     });
   }
 
-  // ✅ Dynamic Badge Color
-  const getStatusColor = (status) => {
-    switch (status) {
-      case "pending":
-        return "bg-gray-500";
-      case "confirmed":
-        return "bg-blue-500";
-      case "shipped":
-        return "bg-orange-500";
-      case "delivered":
-        return "bg-green-600";
-      default:
-        return "bg-black";
-    }
-  };
-
   return (
-    <DialogContent className="sm:max-w-[600px]">
-      <DialogTitle>
-        <VisuallyHidden>Admin Order Details</VisuallyHidden>
-      </DialogTitle>
+    <DialogContent className="sm:max-w-[600px] max-h-[85vh] overflow-y-auto">
+      <DialogTitle className="sr-only">Admin Order Details</DialogTitle>
+      <DialogDescription className="sr-only">
+        Order summary, shipping details, and status update controls
+      </DialogDescription>
 
       <div className="grid gap-6">
         {/* ORDER INFO */}
@@ -106,7 +94,7 @@ function AdminOrderDetailsView({ orderDetails }) {
             <p className="font-medium">Order Status</p>
             <Label>
               <Badge
-                className={`py-1 px-3 text-white ${getStatusColor(
+                className={`py-1 px-3 text-white ${getOrderStatusColor(
                   orderDetails?.orderStatus
                 )}`}
               >
@@ -143,7 +131,7 @@ function AdminOrderDetailsView({ orderDetails }) {
           <div className="grid gap-2">
             <div className="font-medium">Shipping Info</div>
             <div className="grid gap-0.5 text-muted-foreground">
-              <span>{user?.userName}</span>
+              <span>User ID: {orderDetails?.userId}</span>
               <span>{orderDetails?.addressInfo?.address}</span>
               <span>{orderDetails?.addressInfo?.city}</span>
               <span>{orderDetails?.addressInfo?.pincode}</span>
@@ -166,12 +154,14 @@ function AdminOrderDetailsView({ orderDetails }) {
                   { id: "confirmed", label: "Confirmed" },
                   { id: "shipped", label: "Shipped" },
                   { id: "delivered", label: "Delivered" },
+                  { id: "cancelled", label: "Cancelled" },
                 ],
               },
             ]}
             formData={formData}
             setFormData={setFormData}
-            buttonText={"Update Order Status"}
+            buttonText={isLoading ? "Updating..." : "Update Order Status"}
+            isBtnDisabled={isLoading}
             onSubmit={handleUpdateStatus}
           />
         </div>
