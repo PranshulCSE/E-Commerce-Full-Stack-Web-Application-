@@ -6,7 +6,7 @@ import { useDispatch, useSelector } from "react-redux";
 import {
   addNewAddress,
   deleteAddress,
-  editaAddress,
+  editAddress,
   fetchAllAddresses,
 } from "@/store/shop/address-slice";
 import AddressCard from "./address-card";
@@ -25,13 +25,13 @@ function Address({ setCurrentSelectedAddress, selectedId }) {
   const [currentEditedId, setCurrentEditedId] = useState(null);
   const dispatch = useDispatch();
   const { user } = useSelector((state) => state.auth);
-  const { addressList } = useSelector((state) => state.shopAddress);
+  const { addressList, isLoading } = useSelector((state) => state.shopAddress);
   const { toast } = useToast();
 
   function handleManageAddress(event) {
     event.preventDefault();
 
-    if (addressList.length >= 3 && currentEditedId === null) {
+    if ((addressList?.length || 0) >= 3 && currentEditedId === null) {
       setFormData(initialAddressFormData);
       toast({
         title: "You can add max 3 addresses",
@@ -41,75 +41,84 @@ function Address({ setCurrentSelectedAddress, selectedId }) {
       return;
     }
 
-    currentEditedId !== null
-      ? dispatch(
-          editaAddress({
-            userId: user?.id,
+    const action =
+      currentEditedId !== null
+        ? editAddress({
             addressId: currentEditedId,
             formData,
           })
-        ).then((data) => {
-          if (data?.payload?.success) {
-            dispatch(fetchAllAddresses(user?.id));
-            setCurrentEditedId(null);
-            setFormData(initialAddressFormData);
-            toast({
-              title: "Address updated successfully",
-            });
-          }
-        })
-      : dispatch(
-          addNewAddress({
-            ...formData,
-            userId: user?.id,
-          })
-        ).then((data) => {
-          if (data?.payload?.success) {
-            dispatch(fetchAllAddresses(user?.id));
-            setFormData(initialAddressFormData);
-            toast({
-              title: "Address added successfully",
-            });
-          }
-        });
-  }
+        : addNewAddress(formData);
 
-  function handleDeleteAddress(getCurrentAddress) {
-    dispatch(
-      deleteAddress({ userId: user?.id, addressId: getCurrentAddress._id })
-    ).then((data) => {
+    dispatch(action).then((data) => {
       if (data?.payload?.success) {
-        dispatch(fetchAllAddresses(user?.id));
+        dispatch(fetchAllAddresses());
+        setCurrentEditedId(null);
+        setFormData(initialAddressFormData);
         toast({
-          title: "Address deleted successfully",
+          title:
+            currentEditedId !== null
+              ? "Address updated successfully"
+              : "Address added successfully",
+        });
+      } else {
+        toast({
+          title: data?.payload?.message || "Failed to save address",
+          variant: "destructive",
         });
       }
     });
   }
 
+  function handleDeleteAddress(getCurrentAddress) {
+    dispatch(deleteAddress({ addressId: getCurrentAddress._id })).then(
+      (data) => {
+        if (data?.payload?.success) {
+          dispatch(fetchAllAddresses());
+          if (currentEditedId === getCurrentAddress._id) {
+            setCurrentEditedId(null);
+            setFormData(initialAddressFormData);
+          }
+          if (
+            selectedId?._id === getCurrentAddress._id &&
+            setCurrentSelectedAddress
+          ) {
+            setCurrentSelectedAddress(null);
+          }
+          toast({
+            title: "Address deleted successfully",
+          });
+        } else {
+          toast({
+            title: data?.payload?.message || "Failed to delete address",
+            variant: "destructive",
+          });
+        }
+      }
+    );
+  }
+
   function handleEditAddress(getCuurentAddress) {
     setCurrentEditedId(getCuurentAddress?._id);
     setFormData({
-      ...formData,
-      address: getCuurentAddress?.address,
-      city: getCuurentAddress?.city,
-      phone: getCuurentAddress?.phone,
-      pincode: getCuurentAddress?.pincode,
-      notes: getCuurentAddress?.notes,
+      address: getCuurentAddress?.address || "",
+      city: getCuurentAddress?.city || "",
+      phone: getCuurentAddress?.phone || "",
+      pincode: getCuurentAddress?.pincode || "",
+      notes: getCuurentAddress?.notes || "",
     });
   }
 
   function isFormValid() {
-    return Object.keys(formData)
-      .map((key) => formData[key].trim() !== "")
-      .every((item) => item);
+    return ["address", "city", "phone", "pincode"].every(
+      (key) => typeof formData[key] === "string" && formData[key].trim() !== ""
+    );
   }
 
   useEffect(() => {
-    dispatch(fetchAllAddresses());
+    if (user?.id) {
+      dispatch(fetchAllAddresses());
+    }
   }, [dispatch, user?.id]);
-
-  console.log(addressList, "addressList");
 
   return (
     <Card>
@@ -139,7 +148,7 @@ function Address({ setCurrentSelectedAddress, selectedId }) {
           setFormData={setFormData}
           buttonText={currentEditedId !== null ? "Edit" : "Add"}
           onSubmit={handleManageAddress}
-          isBtnDisabled={!isFormValid()}
+          isBtnDisabled={isLoading || !isFormValid()}
         />
       </CardContent>
     </Card>

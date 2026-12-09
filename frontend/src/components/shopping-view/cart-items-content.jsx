@@ -4,100 +4,108 @@ import { Button } from "../ui/button";
 import { useDispatch, useSelector } from "react-redux";
 import { deleteCartItem, updateCartQuantity } from "@/store/shop/cart-slice";
 import { useToast } from "../ui/use-toast";
+import { getEffectivePrice } from "@/lib/utils";
 
 function UserCartItemsContent({ cartItem }) {
-  const { user } = useSelector((state) => state.auth);
-  const { cartItems } = useSelector((state) => state.shopCart);
+  const { isLoading } = useSelector((state) => state.shopCart);
   const { productList } = useSelector((state) => state.shopProducts);
   const dispatch = useDispatch();
   const { toast } = useToast();
-  const product = productList.find(
-  (p) => p._id === cartItem?.productId
-);
+
+  const product = productList.find((p) => p._id === cartItem?.productId);
+  const totalStock = cartItem?.totalStock ?? product?.totalStock;
+  const currentQty = Number(cartItem?.quantity || 0);
+  const unitPrice = getEffectivePrice(cartItem);
+
   function handleUpdateQuantity(getCartItem, typeOfAction) {
-    if (typeOfAction === "plus") {
-      let getCartItems = cartItems.items || [];
+    const nextQty =
+      typeOfAction === "plus" ? currentQty + 1 : currentQty - 1;
 
-      if (getCartItems.length) {
-        const indexOfCurrentCartItem = getCartItems.findIndex(
-          (item) => item.productId === getCartItem?.productId
-        );
+    if (nextQty < 1) return;
 
-        const getCurrentProductIndex = productList.findIndex(
-          (product) => product._id === getCartItem?.productId
-        );
-        const getTotalStock = productList[getCurrentProductIndex].totalStock;
-
-        if (indexOfCurrentCartItem > -1) {
-          const getQuantity = getCartItems[indexOfCurrentCartItem].quantity;
-          if (getQuantity + 1 > getTotalStock) {
-            toast({
-              title: `Only ${getQuantity} quantity can be added for this item`,
-              variant: "destructive",
-            });
-            return;
-          }
-        }
-      }
+    if (
+      typeOfAction === "plus" &&
+      typeof totalStock === "number" &&
+      nextQty > totalStock
+    ) {
+      toast({
+        title: `Only ${totalStock} quantity available for this item`,
+        variant: "destructive",
+      });
+      return;
     }
 
     dispatch(
       updateCartQuantity({
-        userId: user?.id,
         productId: getCartItem?.productId,
-        quantity:
-          typeOfAction === "plus"
-            ? getCartItem?.quantity + 1
-            : getCartItem?.quantity - 1,
+        quantity: nextQty,
       })
     ).then((data) => {
       if (data?.payload?.success) {
         toast({
           title: "Cart item is updated successfully",
         });
-      }
-    });
-  }
-
-  function handleCartItemDelete(getCartItem) {
-    dispatch(
-      deleteCartItem({ userId: user?.id, productId: getCartItem?.productId })
-    ).then((data) => {
-      if (data?.payload?.success) {
+      } else {
         toast({
-          title: "Cart item is deleted successfully",
+          title: data?.payload?.message || "Failed to update cart item",
+          variant: "destructive",
         });
       }
     });
   }
 
+  function handleCartItemDelete(getCartItem) {
+    dispatch(deleteCartItem({ productId: getCartItem?.productId })).then(
+      (data) => {
+        if (data?.payload?.success) {
+          toast({
+            title: "Cart item is deleted successfully",
+          });
+        } else {
+          toast({
+            title: data?.payload?.message || "Failed to delete cart item",
+            variant: "destructive",
+          });
+        }
+      }
+    );
+  }
+
   return (
     <div className="flex items-center space-x-4">
-  
-
-<img
-  src={product?.images?.[0] || "https://via.placeholder.com/100"}
-  alt={cartItem?.title}
-  className="w-20 h-20 rounded object-cover"
-/>
+      <img
+        src={
+          cartItem?.image ||
+          product?.images?.[0] ||
+          "https://via.placeholder.com/100"
+        }
+        alt={cartItem?.title || "Product"}
+        className="w-20 h-20 rounded object-cover"
+      />
       <div className="flex-1">
         <h3 className="font-extrabold">{cartItem?.title}</h3>
         <div className="flex items-center gap-2 mt-1">
           <Button
+            type="button"
             variant="outline"
             className="h-8 w-8 rounded-full"
             size="icon"
-            disabled={cartItem?.quantity === 1}
+            disabled={isLoading || currentQty <= 1}
             onClick={() => handleUpdateQuantity(cartItem, "minus")}
           >
             <Minus className="w-4 h-4" />
             <span className="sr-only">Decrease</span>
           </Button>
-          <span className="font-semibold">{cartItem?.quantity}</span>
+          <span className="font-semibold">{currentQty}</span>
           <Button
+            type="button"
             variant="outline"
             className="h-8 w-8 rounded-full"
             size="icon"
+            disabled={
+              isLoading ||
+              (typeof totalStock === "number" && currentQty >= totalStock)
+            }
             onClick={() => handleUpdateQuantity(cartItem, "plus")}
           >
             <Plus className="w-4 h-4" />
@@ -107,17 +115,18 @@ function UserCartItemsContent({ cartItem }) {
       </div>
       <div className="flex flex-col items-end">
         <p className="font-semibold">
-          ₹
-          {(
-            (cartItem?.salePrice > 0 ? cartItem?.salePrice : cartItem?.price) *
-            cartItem?.quantity
-          ).toFixed(2)}
+          ₹{(unitPrice * currentQty).toFixed(2)}
         </p>
-        <Trash
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          disabled={isLoading}
           onClick={() => handleCartItemDelete(cartItem)}
-          className="cursor-pointer mt-1"
-          size={20}
-        />
+          aria-label="Remove item from cart"
+        >
+          <Trash className="w-4 h-4" />
+        </Button>
       </div>
     </div>
   );
