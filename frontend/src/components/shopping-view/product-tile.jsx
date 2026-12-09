@@ -5,7 +5,11 @@ import { Button } from "../ui/button";
 import { brandOptionsMap, categoryOptionsMap } from "@/config";
 import { Badge } from "../ui/badge";
 
-function ShoppingProductTile({ product, handleAddtoCart }) {
+function ShoppingProductTile({
+  product,
+  handleAddtoCart,
+  handleGetProductDetails,
+}) {
   const navigate = useNavigate();
 
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -34,18 +38,22 @@ function ShoppingProductTile({ product, handleAddtoCart }) {
     };
   }, [hovered, images]);
 
+  const isOutOfStock = (product?.totalStock ?? 0) <= 0;
+  const hasSalePrice = Number(product?.salePrice) > 0;
+
   return (
     <Card className="w-full max-w-sm mx-auto hover:shadow-xl transition-all duration-300 cursor-pointer">
-
       {/* CLICK AREA */}
       <div
         onClick={() => {
-          if (product?._id) {
+          if (!product?._id) return;
+          if (handleGetProductDetails) {
+            handleGetProductDetails(product._id);
+          } else {
             navigate(`/shop/product/${product._id}`);
           }
         }}
       >
-
         {/* 🔥 IMAGE SLIDER */}
         <div
           className="relative overflow-hidden rounded-t-lg"
@@ -57,7 +65,7 @@ function ShoppingProductTile({ product, handleAddtoCart }) {
         >
           <img
             src={images[currentIndex]}
-            alt="product"
+            alt={product?.title || "Product"}
             className="w-full h-[300px] object-cover transition-transform duration-500 hover:scale-105"
           />
 
@@ -69,18 +77,16 @@ function ShoppingProductTile({ product, handleAddtoCart }) {
           )}
 
           {/* 🔴 BADGES */}
-          {product?.totalStock === 0 ? (
+          {isOutOfStock ? (
             <Badge className="absolute top-2 left-2 bg-red-500">
               Out Of Stock
             </Badge>
-          ) : product?.totalStock < 10 ? (
+          ) : product?.totalStock > 0 && product.totalStock < 10 ? (
             <Badge className="absolute top-2 left-2 bg-red-500">
               Only {product?.totalStock} left
             </Badge>
-          ) : product?.salePrice && product.salePrice > 0 ? (
-            <Badge className="absolute top-2 left-2 bg-red-500">
-              Sale
-            </Badge>
+          ) : hasSalePrice ? (
+            <Badge className="absolute top-2 left-2 bg-red-500">Sale</Badge>
           ) : null}
 
           {/* 🔥 DOTS */}
@@ -105,38 +111,32 @@ function ShoppingProductTile({ product, handleAddtoCart }) {
           </h2>
 
           <div className="flex justify-between text-sm text-muted-foreground mb-2">
-            <span>
-              {categoryOptionsMap?.[product?.category] || "N/A"}
-            </span>
-            <span>
-              {brandOptionsMap?.[product?.brand] || "N/A"}
-            </span>
+            <span>{categoryOptionsMap?.[product?.category] || "N/A"}</span>
+            <span>{brandOptionsMap?.[product?.brand] || "N/A"}</span>
           </div>
 
           <div className="flex justify-between items-center">
             <span
               className={`${
-                product?.salePrice && product.salePrice > 0
-                  ? "line-through text-gray-400"
-                  : ""
+                hasSalePrice ? "line-through text-gray-400" : ""
               } text-lg font-semibold`}
             >
               ₹{product?.price || 0}
             </span>
 
-            {product?.salePrice && product.salePrice > 0 && (
+            {hasSalePrice ? (
               <span className="text-lg font-bold text-green-600">
                 ₹{product.salePrice}
               </span>
-            )}
+            ) : null}
           </div>
         </CardContent>
       </div>
 
       {/* FOOTER */}
       <CardFooter>
-        {product?.totalStock === 0 ? (
-          <Button className="w-full opacity-60 cursor-not-allowed">
+        {isOutOfStock ? (
+          <Button disabled className="w-full opacity-60 cursor-not-allowed">
             Out Of Stock
           </Button>
         ) : (
