@@ -1,51 +1,72 @@
 import { createAsyncThunk, createSlice } from "@reduxjs/toolkit";
-import axios from "axios";
+import api, { getApiErrorPayload } from "@/lib/api";
 
 const initialState = {
   isLoading: false,
+  isDetailsLoading: false,
   productList: [],
   productDetails: null,
   similarProducts: [],
   error: null,
 };
 
-// ✅ SIMILAR PRODUCTS
 export const getSimilarProducts = createAsyncThunk(
-  "products/getSimilarProducts",
-  async ({ category, productId }) => {
-    const res = await axios.get(
-      `http://localhost:5000/api/shop/products/similar?category=${category}&productId=${productId}`
-    );
-    return res.data.data;
+  "shopProducts/getSimilarProducts",
+  async ({ category, productId }, { rejectWithValue }) => {
+    try {
+      const query = new URLSearchParams({
+        ...(category ? { category } : {}),
+        ...(productId ? { productId } : {}),
+      });
+      const res = await api.get(`/api/shop/products/similar?${query}`);
+      return res.data?.data || [];
+    } catch (error) {
+      return rejectWithValue(
+        getApiErrorPayload(error, "Failed to fetch similar products")
+      );
+    }
   }
 );
 
-// ALL PRODUCTS
 export const fetchAllFilteredProducts = createAsyncThunk(
-  "products/fetchAllProducts",
-  async ({ filterParams, sortParams }) => {
-    const query = new URLSearchParams({
-      ...filterParams,
-      sortBy: sortParams,
-    });
+  "shopProducts/fetchAllFilteredProducts",
+  async ({ filterParams = {}, sortParams } = {}, { rejectWithValue }) => {
+    try {
+      const query = new URLSearchParams();
+      Object.entries(filterParams || {}).forEach(([key, value]) => {
+        if (Array.isArray(value) && value.length > 0) {
+          query.set(key, value.join(","));
+        } else if (typeof value === "string" && value.trim()) {
+          query.set(key, value);
+        }
+      });
+      if (sortParams) {
+        query.set("sortBy", sortParams);
+      }
 
-    const result = await axios.get(
-      `http://localhost:5000/api/shop/products/get?${query}`
-    );
+      const result = await api.get(`/api/shop/products/get?${query}`);
 
-    return result?.data;
+      return result?.data;
+    } catch (error) {
+      return rejectWithValue(
+        getApiErrorPayload(error, "Failed to fetch products")
+      );
+    }
   }
 );
 
-// PRODUCT DETAILS
 export const fetchProductDetails = createAsyncThunk(
-  "products/fetchProductDetails",
-  async (id) => {
-    const result = await axios.get(
-      `http://localhost:5000/api/shop/products/get/${id}`
-    );
+  "shopProducts/fetchProductDetails",
+  async (id, { rejectWithValue }) => {
+    try {
+      const result = await api.get(`/api/shop/products/get/${id}`);
 
-    return result?.data;
+      return result?.data;
+    } catch (error) {
+      return rejectWithValue(
+        getApiErrorPayload(error, "Failed to fetch product details")
+      );
+    }
   }
 );
 
@@ -59,7 +80,6 @@ const shoppingProductSlice = createSlice({
   },
   extraReducers: (builder) => {
     builder
-      // ALL PRODUCTS
       .addCase(fetchAllFilteredProducts.pending, (state) => {
         state.isLoading = true;
         state.error = null;
@@ -71,23 +91,21 @@ const shoppingProductSlice = createSlice({
       .addCase(fetchAllFilteredProducts.rejected, (state, action) => {
         state.isLoading = false;
         state.productList = [];
-        state.error = action.error?.message;
+        state.error = action.payload?.message || action.error?.message;
       })
-
-      // PRODUCT DETAILS
       .addCase(fetchProductDetails.pending, (state) => {
-        state.isLoading = true;
+        state.isDetailsLoading = true;
+        state.error = null;
       })
       .addCase(fetchProductDetails.fulfilled, (state, action) => {
-        state.isLoading = false;
+        state.isDetailsLoading = false;
         state.productDetails = action.payload?.data || null;
       })
-      .addCase(fetchProductDetails.rejected, (state) => {
-        state.isLoading = false;
+      .addCase(fetchProductDetails.rejected, (state, action) => {
+        state.isDetailsLoading = false;
         state.productDetails = null;
+        state.error = action.payload?.message || action.error?.message;
       })
-
-      // ✅ SIMILAR PRODUCTS
       .addCase(getSimilarProducts.pending, (state) => {
         state.similarProducts = [];
       })
