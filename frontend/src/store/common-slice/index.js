@@ -1,5 +1,5 @@
 import { createAsyncThunk, createSlice } from "@reduxjs/toolkit";
-import api from "@/lib/api";
+import api, { getApiErrorPayload } from "@/lib/api";
 
 const initialState = {
   isLoading: false,
@@ -7,20 +7,32 @@ const initialState = {
 };
 
 export const getFeatureImages = createAsyncThunk(
-  "/order/getFeatureImages",
-  async () => {
-    const response = await api.get("/api/common/feature/get");
+  "common/getFeatureImages",
+  async (_, { rejectWithValue }) => {
+    try {
+      const response = await api.get("/api/common/feature/get");
 
-    return response.data;
+      return response.data;
+    } catch (error) {
+      return rejectWithValue(
+        getApiErrorPayload(error, "Failed to fetch feature images")
+      );
+    }
   }
 );
 
 export const addFeatureImage = createAsyncThunk(
-  "/order/addFeatureImage",
-  async (image) => {
-    const response = await api.post("/api/common/feature/add", { image });
+  "common/addFeatureImage",
+  async (image, { rejectWithValue }) => {
+    try {
+      const response = await api.post("/api/common/feature/add", { image });
 
-    return response.data;
+      return response.data;
+    } catch (error) {
+      return rejectWithValue(
+        getApiErrorPayload(error, "Failed to add feature image")
+      );
+    }
   }
 );
 
@@ -35,11 +47,23 @@ const commonSlice = createSlice({
       })
       .addCase(getFeatureImages.fulfilled, (state, action) => {
         state.isLoading = false;
-        state.featureImageList = action.payload.data;
+        state.featureImageList = action.payload?.data || [];
       })
       .addCase(getFeatureImages.rejected, (state) => {
         state.isLoading = false;
         state.featureImageList = [];
+      })
+      .addCase(addFeatureImage.pending, (state) => {
+        state.isLoading = true;
+      })
+      .addCase(addFeatureImage.fulfilled, (state, action) => {
+        state.isLoading = false;
+        if (action.payload?.data) {
+          state.featureImageList.push(action.payload.data);
+        }
+      })
+      .addCase(addFeatureImage.rejected, (state) => {
+        state.isLoading = false;
       });
   },
 });
