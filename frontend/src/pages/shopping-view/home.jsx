@@ -8,6 +8,7 @@ import { addToCart, fetchCartItems } from "@/store/shop/cart-slice";
 import { getFeatureImages } from "@/store/common-slice";
 import { fetchRecommendations } from "../../store/shop/recommendation-slice";
 import { Laptop, Monitor, Usb, Tablet } from "lucide-react";
+import { validateStockAddition } from "@/lib/utils";
 
 import bannerOne from "../../assets/b1.jpg";
 import bannerTwo from "../../assets/b2.jpg";
@@ -16,9 +17,9 @@ import bannerThree from "../../assets/b3.jpg";
 const categoriesWithIcon = [
   { id: "computer", label: "Computer", icon: Monitor },
   { id: "laptop", label: "Laptop", icon: Laptop },
-  { id: "macbook", label: "MacBook", icon: Laptop },
+  { id: "MacBook", label: "MacBook", icon: Laptop },
   { id: "accessories", label: "Accessories", icon: Usb },
-  { id: "tablet", label: "Tablet", icon: Tablet },
+  { id: "Tablet", label: "Tablet", icon: Tablet },
 ];
 
 const brandsWithIcon = [
@@ -28,19 +29,21 @@ const brandsWithIcon = [
   { id: "asus", label: "ASUS" },
   { id: "apple", label: "Apple" },
   { id: "acer", label: "Acer" },
+  { id: "msi", label: "MSI" },
 ];
 
 function ShoppingHome() {
   const [currentSlide, setCurrentSlide] = useState(0);
 
   const { productList } = useSelector((state) => state.shopProducts);
+  const { cartItems } = useSelector((state) => state.shopCart);
   const { featureImageList: apiFeatureImages } = useSelector(
     (state) => state.commonFeature
   );
   const { user } = useSelector((state) => state.auth);
   const { items: recommendations, loading } = useSelector(
-  (state) => state.recommendations
-);
+    (state) => state.recommendations
+  );
 
   const dispatch = useDispatch();
   const navigate = useNavigate();
@@ -54,104 +57,115 @@ function ShoppingHome() {
     [apiFeatureImages]
   );
 
-  // ✅ Load products + banners
+  const activeSlideIndex =
+    featureImageList.length > 0 ? currentSlide % featureImageList.length : 0;
+
   useEffect(() => {
     dispatch(fetchAllFilteredProducts({ filterParams: {}, sortParams: "" }));
     dispatch(getFeatureImages());
   }, [dispatch]);
 
-  // ✅ Slider
   useEffect(() => {
     const timer = setInterval(() => {
       setCurrentSlide((prev) => (prev + 1) % featureImageList.length);
     }, 3000);
     return () => clearInterval(timer);
-  }, [featureImageList]);
+  }, [featureImageList.length]);
 
-  // ✅ Recommendations
-useEffect(() => {
-  if (user?.id) {
-    dispatch(fetchRecommendations());
-  }
-}, [dispatch, user?.id]);
+  useEffect(() => {
+    if (user?.id) {
+      dispatch(fetchRecommendations());
+    }
+  }, [dispatch, user?.id]);
+
   const handleGetProductDetails = (productId) => {
     navigate(`/shop/product/${productId}`);
   };
 
   const handleCategoryClick = (categoryId) => {
-    navigate(`/shop/listing?category=${categoryId}`);
+    sessionStorage.removeItem("filters");
+    navigate(`/shop/listing?category=${encodeURIComponent(categoryId)}`);
   };
 
   const handleBrandClick = (brandId) => {
-    navigate(`/shop/listing?brand=${brandId}`);
+    sessionStorage.removeItem("filters");
+    navigate(`/shop/listing?brand=${encodeURIComponent(brandId)}`);
   };
 
-  const handleAddtoCart = (productId) => {
+  const handleAddtoCart = (productId, totalStock) => {
     if (!user?.id) {
       return toast({ title: "Please login first", variant: "destructive" });
     }
 
-    dispatch(addToCart({ userId: user.id, productId, quantity: 1 })).then(
-      (res) => {
-        if (res?.payload?.success) {
-          dispatch(fetchCartItems(user.id));
-          toast({ title: "Product added to cart" });
-        }
+    const stockCheck = validateStockAddition(cartItems, productId, 1, totalStock);
+    if (!stockCheck.ok) {
+      return toast({ title: stockCheck.message, variant: "destructive" });
+    }
+
+    dispatch(addToCart({ productId, quantity: 1 })).then((res) => {
+      if (res?.payload?.success) {
+        dispatch(fetchCartItems());
+        toast({ title: "Product added to cart" });
+      } else {
+        toast({
+          title: res?.payload?.message || "Failed to add product to cart",
+          variant: "destructive",
+        });
       }
-    );
+    });
   };
 
   return (
     <div className="flex flex-col min-h-screen bg-gray-50">
-
       {/* HERO */}
       <div className="relative w-full h-[500px] overflow-hidden">
         {featureImageList.map((slide, index) => (
           <img
-            key={index}
+            key={slide._id || index}
             src={slide.image}
+            alt={`Featured banner ${index + 1}`}
             className={`absolute w-full h-full object-cover transition-opacity duration-700 ${
-              index === currentSlide ? "opacity-100" : "opacity-0"
+              index === activeSlideIndex ? "opacity-100" : "opacity-0"
             }`}
           />
         ))}
       </div>
 
       {/* RECOMMENDATIONS */}
-<section className="py-10 px-6">
-  <h2 className="text-2xl font-bold mb-6">
-    {recommendations.length > 0
-      ? "Recommended for You 🎯"
-      : "Trending Products 🔥"}
-  </h2>
+      <section className="py-10 px-6">
+        <h2 className="text-2xl font-bold mb-6">
+          {recommendations.length > 0
+            ? "Recommended for You 🎯"
+            : "Trending Products 🔥"}
+        </h2>
 
-  {loading ? (
-    <p>Loading...</p>
-  ) : (
-    <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
-      {recommendations.map((product) => (
-        <div
-          key={product._id}
-          className="bg-white p-3 rounded shadow hover:shadow-lg transition"
-        >
-          <img
-            src={product.images?.[0] || "https://via.placeholder.com/150"}
-            onClick={() => handleGetProductDetails(product._id)}
-            className="w-full h-40 object-cover rounded cursor-pointer"
-          />
+        {loading ? (
+          <p>Loading...</p>
+        ) : (
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
+            {recommendations.map((product) => (
+              <div
+                key={product._id}
+                className="bg-white p-3 rounded shadow hover:shadow-lg transition"
+              >
+                <img
+                  src={product.images?.[0] || "https://via.placeholder.com/150"}
+                  alt={product.title || "Recommended product"}
+                  onClick={() => handleGetProductDetails(product._id)}
+                  className="w-full h-40 object-cover rounded cursor-pointer"
+                />
 
-          <h4 className="mt-2 text-sm font-semibold">
-            {product.title}
-          </h4>
+                <h4 className="mt-2 text-sm font-semibold">{product.title}</h4>
 
-          <p className="text-green-600 font-bold">
-            ₹{product.salePrice || product.price}
-          </p>
-        </div>
-      ))}
-    </div>
-  )}
-</section>
+                <p className="text-green-600 font-bold">
+                  ₹{product.salePrice > 0 ? product.salePrice : product.price}
+                </p>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
       {/* CATEGORY */}
       <section className="py-10 bg-white">
         <h2 className="text-2xl font-bold text-center mb-6">
@@ -178,7 +192,7 @@ useEffect(() => {
       <section className="py-10">
         <h2 className="text-2xl font-bold text-center mb-6">Top Brands</h2>
 
-        <div className="grid grid-cols-3 md:grid-cols-6 gap-6 px-6">
+        <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-7 gap-6 px-6">
           {brandsWithIcon.map((brand) => (
             <div
               key={brand.id}
@@ -194,42 +208,66 @@ useEffect(() => {
       {/* PRODUCTS */}
       <section className="py-12">
         <div className="container mx-auto px-4">
-          <h2 className="text-3xl font-bold text-center mb-8">
-            Products
-          </h2>
+          <h2 className="text-3xl font-bold text-center mb-8">Products</h2>
 
           <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
-            {productList?.map((product) => (
-              <div
-                key={product._id}
-                className="bg-white rounded-xl shadow-md hover:shadow-xl transition p-3"
-              >
-                <img
-                  src={product.images?.[0] || "https://via.placeholder.com/150"}
-                  onClick={() => handleGetProductDetails(product._id)}
-                  className="h-48 w-full object-cover rounded-lg cursor-pointer"
-                />
+            {productList?.map((product) => {
+              const isOutOfStock = (product?.totalStock ?? 0) <= 0;
+              const hasSalePrice = Number(product?.salePrice) > 0;
 
-                <h3 className="mt-2 font-semibold">
-                  {product.title}
-                </h3>
-
-                <p className="text-pink-500 font-bold">
-                  ₹{product.price}
-                </p>
-
-                <button
-                  onClick={() => handleAddtoCart(product._id)}
-                  className="w-full mt-2 bg-black text-white py-2 rounded"
+              return (
+                <div
+                  key={product._id}
+                  className="bg-white rounded-xl shadow-md hover:shadow-xl transition p-3"
                 >
-                  Add to Cart
-                </button>
-              </div>
-            ))}
+                  <img
+                    src={
+                      product.images?.[0] || "https://via.placeholder.com/150"
+                    }
+                    alt={product.title || "Product"}
+                    onClick={() => handleGetProductDetails(product._id)}
+                    className="h-48 w-full object-cover rounded-lg cursor-pointer"
+                  />
+
+                  <h3 className="mt-2 font-semibold">{product.title}</h3>
+
+                  <div className="flex items-center gap-2">
+                    <p
+                      className={`font-bold ${
+                        hasSalePrice
+                          ? "line-through text-gray-400 text-sm"
+                          : "text-pink-500"
+                      }`}
+                    >
+                      ₹{product.price}
+                    </p>
+                    {hasSalePrice ? (
+                      <p className="text-green-600 font-bold">
+                        ₹{product.salePrice}
+                      </p>
+                    ) : null}
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={isOutOfStock}
+                    onClick={() =>
+                      handleAddtoCart(product._id, product.totalStock)
+                    }
+                    className={`w-full mt-2 py-2 rounded text-white ${
+                      isOutOfStock
+                        ? "bg-gray-400 cursor-not-allowed"
+                        : "bg-black"
+                    }`}
+                  >
+                    {isOutOfStock ? "Out Of Stock" : "Add to Cart"}
+                  </button>
+                </div>
+              );
+            })}
           </div>
         </div>
       </section>
-
     </div>
   );
 }

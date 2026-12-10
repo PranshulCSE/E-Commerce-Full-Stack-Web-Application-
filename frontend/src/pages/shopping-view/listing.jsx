@@ -11,62 +11,92 @@ import {
 import { useToast } from "@/components/ui/use-toast";
 import { sortOptions } from "@/config";
 import { addToCart, fetchCartItems } from "@/store/shop/cart-slice";
-import {
-  fetchAllFilteredProducts,
-} from "@/store/shop/products-slice";
+import { fetchAllFilteredProducts } from "@/store/shop/products-slice";
+import { validateStockAddition } from "@/lib/utils";
 import { ArrowUpDownIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { useSearchParams, useNavigate } from "react-router-dom";
 
 function createSearchParamsHelper(filterParams) {
-  const queryParams = [];
+  const queryParams = new URLSearchParams();
 
-  for (const [key, value] of Object.entries(filterParams)) {
+  for (const [key, value] of Object.entries(filterParams || {})) {
     if (Array.isArray(value) && value.length > 0) {
-      const paramValue = value.join(",");
-      queryParams.push(`${key}=${encodeURIComponent(paramValue)}`);
+      queryParams.set(key, value.join(","));
     }
   }
 
-  return queryParams.join("&");
+  return queryParams;
+}
+
+function parseFiltersFromParams(categoryParam, brandParam) {
+  const nextFilters = {};
+  if (categoryParam) {
+    nextFilters.category = categoryParam
+      .split(",")
+      .map((v) => v.trim())
+      .filter(Boolean);
+  }
+  if (brandParam) {
+    nextFilters.brand = brandParam
+      .split(",")
+      .map((v) => v.trim())
+      .filter(Boolean);
+  }
+  return nextFilters;
 }
 
 function ShoppingListing() {
   const dispatch = useDispatch();
   const navigate = useNavigate();
 
-  const { productList } = useSelector((state) => state.shopProducts);
+  const { productList, isLoading } = useSelector(
+    (state) => state.shopProducts
+  );
   const { cartItems } = useSelector((state) => state.shopCart);
   const { user } = useSelector((state) => state.auth);
 
-  const [filters, setFilters] = useState({});
-  const [sort, setSort] = useState(null);
   const [searchParams, setSearchParams] = useSearchParams();
-
-  const { toast } = useToast();
-
-  // ✅ GET CATEGORY & BRAND FROM URL
   const categoryParam = searchParams.get("category");
   const brandParam = searchParams.get("brand");
+
+  const [filters, setFilters] = useState(() => {
+    if (categoryParam || brandParam) {
+      return parseFiltersFromParams(categoryParam, brandParam);
+    }
+    try {
+      return JSON.parse(sessionStorage.getItem("filters")) || {};
+    } catch {
+      return {};
+    }
+  });
+  const [sort, setSort] = useState("price-lowtohigh");
+
+  const { toast } = useToast();
 
   function handleSort(value) {
     setSort(value);
   }
 
   function handleFilter(getSectionId, getCurrentOption) {
-    let cpyFilters = { ...filters };
+    const existingSection = Array.isArray(filters[getSectionId])
+      ? filters[getSectionId]
+      : [];
+    const nextSection = existingSection.includes(getCurrentOption)
+      ? existingSection.filter((item) => item !== getCurrentOption)
+      : [...existingSection, getCurrentOption];
 
-    if (!cpyFilters[getSectionId]) {
-      cpyFilters[getSectionId] = [getCurrentOption];
+    const nextFilters = { ...filters };
+    if (nextSection.length > 0) {
+      nextFilters[getSectionId] = nextSection;
     } else {
-      const index = cpyFilters[getSectionId].indexOf(getCurrentOption);
-      if (index === -1) cpyFilters[getSectionId].push(getCurrentOption);
-      else cpyFilters[getSectionId].splice(index, 1);
+      delete nextFilters[getSectionId];
     }
 
-    setFilters(cpyFilters);
-    sessionStorage.setItem("filters", JSON.stringify(cpyFilters));
+    setFilters(nextFilters);
+    sessionStorage.setItem("filters", JSON.stringify(nextFilters));
+    setSearchParams(createSearchParamsHelper(nextFilters));
   }
 
   function handleGetProductDetails(id) {
@@ -74,67 +104,47 @@ function ShoppingListing() {
   }
 
   function handleAddtoCart(id, stock) {
-    let getCartItems = cartItems?.items || [];
+    if (!user?.id) {
+      toast({ title: "Please login first", variant: "destructive" });
+      return;
+    }
 
-    const existing = getCartItems.find((item) => item.productId === id);
-
-    if (existing && existing.quantity + 1 > stock) {
-      toast({
-        title: `Only ${existing.quantity} quantity available`,
-        variant: "destructive",
-      });
+    const stockCheck = validateStockAddition(cartItems, id, 1, stock);
+    if (!stockCheck.ok) {
+      toast({ title: stockCheck.message, variant: "destructive" });
       return;
     }
 
     dispatch(
       addToCart({
-        userId: user?.id,
         productId: id,
         quantity: 1,
       })
     ).then((data) => {
       if (data?.payload?.success) {
-        dispatch(fetchCartItems(user?.id));
+        dispatch(fetchCartItems());
         toast({ title: "Product added to cart" });
+      } else {
+        toast({
+          title: data?.payload?.message || "Failed to add product to cart",
+          variant: "destructive",
+        });
       }
     });
   }
 
-  // ✅ APPLY CATEGORY / BRAND FROM URL
   useEffect(() => {
-    let initialFilters = {};
-
-    if (categoryParam) {
-      initialFilters.category = [categoryParam];
+    if (categoryParam || brandParam) {
+      const nextFromUrl = parseFiltersFromParams(categoryParam, brandParam);
+      setFilters(nextFromUrl);
+      sessionStorage.setItem("filters", JSON.stringify(nextFromUrl));
+    } else if (!sessionStorage.getItem("filters")) {
+      setFilters({});
     }
+  }, [categoryParam, brandParam]);
 
-    if (brandParam) {
-      initialFilters.brand = [brandParam];
-    }
-
-    // session filters merge (optional)
-    const sessionFilters = JSON.parse(sessionStorage.getItem("filters")) || {};
-
-    const finalFilters = {
-      ...sessionFilters,
-      ...initialFilters,
-    };
-
-    setFilters(finalFilters);
-    setSort("price-lowtohigh");
-  }, [categoryParam, brandParam, setSearchParams]);
-
-  // ✅ UPDATE URL WHEN FILTER CHANGE
   useEffect(() => {
-    if (Object.keys(filters).length > 0) {
-      const query = createSearchParamsHelper(filters);
-      setSearchParams(new URLSearchParams(query));
-    }
-  }, [filters, setSearchParams]);
-
-  // ✅ FETCH PRODUCTS
-  useEffect(() => {
-    if (sort !== null) {
+    if (sort) {
       dispatch(
         fetchAllFilteredProducts({
           filterParams: filters,
@@ -173,7 +183,9 @@ function ShoppingListing() {
         </div>
 
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 p-4">
-          {productList?.length > 0 ? (
+          {isLoading ? (
+            <p>Loading products...</p>
+          ) : productList?.length > 0 ? (
             productList.map((item) => (
               <ShoppingProductTile
                 key={item._id}
