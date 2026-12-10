@@ -5,27 +5,42 @@ import UserCartItemsContent from "@/components/shopping-view/cart-items-content"
 import { Button } from "@/components/ui/button";
 import { useState } from "react";
 import { createNewOrder } from "@/store/shop/order-slice";
+import { clearCart } from "@/store/shop/cart-slice";
 import { useToast } from "@/components/ui/use-toast";
 import api from "@/lib/api";
+import { calculateCartTotal } from "@/lib/utils";
+import { useNavigate } from "react-router-dom";
 
 function ShoppingCheckout() {
   const { cartItems } = useSelector((state) => state.shopCart);
+  const { isLoading } = useSelector((state) => state.shopOrder);
   const { user } = useSelector((state) => state.auth);
   const [currentSelectedAddress, setCurrentSelectedAddress] = useState(null);
+  const [isPaymentProcessing, setIsPaymentProcessing] = useState(false);
   const dispatch = useDispatch();
+  const navigate = useNavigate();
   const { toast } = useToast();
 
-  const totalCartAmount =
-    cartItems?.items?.reduce(
-      (sum, item) =>
-        sum +
-        (item.salePrice > 0 ? item.salePrice : item.price) * item.quantity,
-      0
-    ) || 0;
+  const totalCartAmount = calculateCartTotal(cartItems?.items);
 
-  // Load Razorpay SDK
   const loadRazorpay = () =>
     new Promise((resolve) => {
+      if (window.Razorpay) {
+        resolve(true);
+        return;
+      }
+      const existingScript = document.querySelector(
+        'script[src="https://checkout.razorpay.com/v1/checkout.js"]'
+      );
+      if (existingScript) {
+        existingScript.addEventListener("load", () => resolve(true), {
+          once: true,
+        });
+        existingScript.addEventListener("error", () => resolve(false), {
+          once: true,
+        });
+        return;
+      }
       const script = document.createElement("script");
       script.src = "https://checkout.razorpay.com/v1/checkout.js";
       script.onload = () => resolve(true);
@@ -33,8 +48,9 @@ function ShoppingCheckout() {
       document.body.appendChild(script);
     });
 
-  // Razorpay Payment
   const handleRazorpayPayment = async () => {
+    if (isPaymentProcessing || isLoading) return;
+
     try {
       if (!cartItems?.items?.length) {
         toast({ title: "Cart is empty", variant: "destructive" });
@@ -46,53 +62,76 @@ function ShoppingCheckout() {
         return;
       }
 
-      const sdkLoaded = await loadRazorpay();
-      if (!sdkLoaded) {
-        alert("Razorpay SDK failed to load");
+      const razorpayKeyId = import.meta.env.VITE_RAZORPAY_KEY_ID;
+      if (!razorpayKeyId) {
+        toast({
+          title: "Razorpay payment key is not configured",
+          variant: "destructive",
+        });
         return;
       }
 
-      const orderData = { addressId: currentSelectedAddress._id };
+      setIsPaymentProcessing(true);
+      const sdkLoaded = await loadRazorpay();
+      if (!sdkLoaded || !window.Razorpay) {
+        setIsPaymentProcessing(false);
+        toast({
+          title: "Razorpay SDK failed to load",
+          variant: "destructive",
+        });
+        return;
+      }
 
-      const res = await dispatch(createNewOrder(orderData)).unwrap();
+      const res = await dispatch(
+        createNewOrder({ addressId: currentSelectedAddress._id })
+      ).unwrap();
 
       const options = {
-        key: import.meta.env.VITE_RAZORPAY_KEY_ID,
+        key: razorpayKeyId,
         amount: res.amount,
-        currency: "INR",
+        currency: res.currency || "INR",
         name: "EliteTechShop",
         description: "Order Payment",
         order_id: res.razorpayOrderId,
 
         handler: async function (response) {
           try {
-            console.log("Payment Success", response);
-
-            // ✅ VERIFY PAYMENT (IMPORTANT)
             const verification = await api.post("/api/shop/order/capture", {
-                ...response,
-                orderId: res.orderId,
+              ...response,
+              orderId: res.orderId,
             });
 
             if (!verification.data?.success) {
-              throw new Error("Payment verification failed");
+              throw new Error(
+                verification.data?.message || "Payment verification failed"
+              );
             }
 
+            dispatch(clearCart());
+            sessionStorage.removeItem("currentOrderId");
             toast({ title: "Payment Successful 🎉" });
-
-            // OPTIONAL: redirect
-            window.location.href = "/shop/payment-success";
+            navigate("/shop/payment-success");
           } catch (err) {
-            console.error("Verify Error", err);
             toast({
-              title: "Payment done but verification failed",
+              title:
+                err?.response?.data?.message ||
+                err?.message ||
+                "Payment done but verification failed",
               variant: "destructive",
             });
+          } finally {
+            setIsPaymentProcessing(false);
           }
         },
 
+        modal: {
+          ondismiss: () => {
+            setIsPaymentProcessing(false);
+          },
+        },
+
         prefill: {
-          name: user?.userName, // FIXED
+          name: user?.userName,
           email: user?.email,
           contact: currentSelectedAddress?.phone,
         },
@@ -103,20 +142,35 @@ function ShoppingCheckout() {
       };
 
       const paymentObject = new window.Razorpay(options);
+      paymentObject.on("payment.failed", (failureResponse) => {
+        setIsPaymentProcessing(false);
+        toast({
+          title:
+            failureResponse?.error?.description || "Payment failed",
+          variant: "destructive",
+        });
+      });
       paymentObject.open();
-
     } catch (err) {
+      setIsPaymentProcessing(false);
       toast({
-        title: err?.message || "Payment failed",
+        title:
+          (typeof err === "string" ? err : err?.message) || "Payment failed",
         variant: "destructive",
       });
     }
   };
 
+  const hasCartItems = Boolean(cartItems?.items?.length);
+
   return (
     <div className="flex flex-col">
       <div className="relative h-[300px] w-full overflow-hidden">
-        <img src={img} className="h-full w-full object-cover" />
+        <img
+          src={img}
+          alt="Checkout banner"
+          className="h-full w-full object-cover"
+        />
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 mt-5 p-5">
@@ -126,17 +180,30 @@ function ShoppingCheckout() {
         />
 
         <div className="flex flex-col gap-4">
-          {cartItems?.items?.map((item) => (
-            <UserCartItemsContent key={item._id} cartItem={item} />
-          ))}
+          {hasCartItems ? (
+            cartItems.items.map((item) => (
+              <UserCartItemsContent
+                key={item.productId || item._id}
+                cartItem={item}
+              />
+            ))
+          ) : (
+            <p className="text-muted-foreground">Your cart is empty.</p>
+          )}
 
           <div className="mt-8 flex justify-between font-bold">
             <span>Total</span>
-            <span>₹{totalCartAmount}</span>
+            <span>₹{totalCartAmount.toFixed(2)}</span>
           </div>
 
-          <Button onClick={handleRazorpayPayment} className="w-full mt-4">
-            Pay with Razorpay
+          <Button
+            onClick={handleRazorpayPayment}
+            disabled={!hasCartItems || isPaymentProcessing || isLoading}
+            className="w-full mt-4"
+          >
+            {isPaymentProcessing || isLoading
+              ? "Processing..."
+              : "Pay with Razorpay"}
           </Button>
         </div>
       </div>
