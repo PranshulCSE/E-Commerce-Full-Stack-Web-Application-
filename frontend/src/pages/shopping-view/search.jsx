@@ -1,88 +1,82 @@
-import ProductDetailsDialog from "@/pages/shopping-view/product-details-page";
 import ShoppingProductTile from "@/components/shopping-view/product-tile";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/components/ui/use-toast";
 import { addToCart, fetchCartItems } from "@/store/shop/cart-slice";
-import { fetchProductDetails } from "@/store/shop/products-slice";
 import {
   getSearchResults,
   resetSearchResults,
 } from "@/store/shop/search-slice";
+import { validateStockAddition } from "@/lib/utils";
 import { useEffect, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 
 function SearchProducts() {
-  const [keyword, setKeyword] = useState("");
-  const [openDetailsDialog, setOpenDetailsDialog] = useState(false);
-  const [, setSearchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [keyword, setKeyword] = useState(() => searchParams.get("keyword") || "");
   const dispatch = useDispatch();
-  const { searchResults } = useSelector((state) => state.shopSearch);
-  const { productDetails } = useSelector((state) => state.shopProducts);
-
+  const navigate = useNavigate();
+  const { searchResults, isLoading } = useSelector((state) => state.shopSearch);
   const { user } = useSelector((state) => state.auth);
-
   const { cartItems } = useSelector((state) => state.shopCart);
   const { toast } = useToast();
+
   useEffect(() => {
-    if (keyword && keyword.trim() !== "" && keyword.trim().length > 3) {
-      setTimeout(() => {
-        setSearchParams(new URLSearchParams(`?keyword=${keyword}`));
-        dispatch(getSearchResults(keyword));
-      }, 1000);
-    } else {
-      setSearchParams(new URLSearchParams(`?keyword=${keyword}`));
+    const trimmed = keyword.trim();
+    if (!trimmed) {
+      setSearchParams(new URLSearchParams());
       dispatch(resetSearchResults());
+      return;
     }
+
+    const timer = setTimeout(() => {
+      setSearchParams(new URLSearchParams({ keyword: trimmed }));
+      dispatch(getSearchResults(trimmed));
+    }, 500);
+
+    return () => clearTimeout(timer);
   }, [keyword, dispatch, setSearchParams]);
 
   function handleAddtoCart(getCurrentProductId, getTotalStock) {
-    console.log(cartItems);
-    let getCartItems = cartItems.items || [];
+    if (!user?.id) {
+      toast({ title: "Please login first", variant: "destructive" });
+      return;
+    }
 
-    if (getCartItems.length) {
-      const indexOfCurrentItem = getCartItems.findIndex(
-        (item) => item.productId === getCurrentProductId
-      );
-      if (indexOfCurrentItem > -1) {
-        const getQuantity = getCartItems[indexOfCurrentItem].quantity;
-        if (getQuantity + 1 > getTotalStock) {
-          toast({
-            title: `Only ${getQuantity} quantity can be added for this item`,
-            variant: "destructive",
-          });
-
-          return;
-        }
-      }
+    const stockCheck = validateStockAddition(
+      cartItems,
+      getCurrentProductId,
+      1,
+      getTotalStock
+    );
+    if (!stockCheck.ok) {
+      toast({ title: stockCheck.message, variant: "destructive" });
+      return;
     }
 
     dispatch(
       addToCart({
-        userId: user?.id,
         productId: getCurrentProductId,
         quantity: 1,
       })
     ).then((data) => {
       if (data?.payload?.success) {
-        dispatch(fetchCartItems(user?.id));
+        dispatch(fetchCartItems());
         toast({
           title: "Product is added to cart",
+        });
+      } else {
+        toast({
+          title: data?.payload?.message || "Failed to add product to cart",
+          variant: "destructive",
         });
       }
     });
   }
 
   function handleGetProductDetails(getCurrentProductId) {
-    console.log(getCurrentProductId);
-    dispatch(fetchProductDetails(getCurrentProductId));
+    navigate(`/shop/product/${getCurrentProductId}`);
   }
-
-  useEffect(() => {
-    if (productDetails !== null) setOpenDetailsDialog(true);
-  }, [productDetails]);
-
-  console.log(searchResults, "searchResults");
 
   return (
     <div className="container mx-auto md:px-6 px-4 py-8">
@@ -97,8 +91,12 @@ function SearchProducts() {
           />
         </div>
       </div>
-      {!searchResults.length ? (
-        <h1 className="text-5xl font-extrabold">No result found!</h1>
+      {isLoading ? (
+        <p className="text-muted-foreground">Searching...</p>
+      ) : !searchResults.length ? (
+        <h1 className="text-3xl font-extrabold">
+          {keyword.trim() ? "No result found!" : "Search for products"}
+        </h1>
       ) : null}
       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">
         {searchResults.map((item) => (
@@ -110,11 +108,6 @@ function SearchProducts() {
           />
         ))}
       </div>
-      <ProductDetailsDialog
-        open={openDetailsDialog}
-        setOpen={setOpenDetailsDialog}
-        productDetails={productDetails}
-      />
     </div>
   );
 }
